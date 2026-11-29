@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BreakageController;
 use App\Http\Controllers\CustomerReturnController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DelivererController;
 use App\Http\Controllers\DeliveryQueueController;
 use App\Http\Controllers\FloorController;
@@ -23,9 +24,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'active'])->group(function () {
 
-    // Dashboard / Posição de Estoque (a rota `dashboard` do starter kit passa a apontar para cá)
-    // Route::get('dashboard', [StockPositionController::class, 'index'])->name('dashboard');
-    Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+    Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     // Cadastros
     Route::get('floors/search', [FloorController::class, 'search'])->name('floors.search');
