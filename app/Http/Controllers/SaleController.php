@@ -50,7 +50,6 @@ class SaleController extends Controller
     {
         return Inertia::render('sales/Create', [
             'sellers' => SellerResource::collection(Seller::active()->orderBy('name')->get())->resolve(),
-            'floors' => FloorResource::collection(Floor::active()->orderBy('code')->get())->resolve(),
             'deliveryTypes' => DeliveryType::options(),
         ]);
     }

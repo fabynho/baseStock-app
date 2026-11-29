@@ -13,6 +13,8 @@ use App\Models\Floor;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 /** Cadastro de pisos. Sem destroy: desative com is_active = false. Saldos só mudam via StockService. */
 class FloorController extends Controller
@@ -29,6 +31,21 @@ class FloorController extends Controller
             'floors' => FloorResource::collection($floors),
             'filters' => ['search' => $request->filters()['search']],
         ]);
+    }
+
+    public function search(Request $request): JsonResponse
+    {
+        $term = $request->string('search')->trim()->value();
+        $limit = min(max($request->integer('limit', 30), 1), 50);
+
+        $floors = Floor::query()
+            ->active()
+            ->search($term ?: null)
+            ->orderBy('code')
+            ->limit($limit)
+            ->get();
+
+        return response()->json(FloorResource::collection($floors)->resolve());
     }
 
     public function create(): Response

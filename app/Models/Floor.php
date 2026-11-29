@@ -83,13 +83,19 @@ class Floor extends Model
             return $query;
         }
 
-        $like = '%'.addcslashes(trim($term), '%_\\').'%';
+        $words = preg_split('/\s+/', trim($term)) ?: [];
 
-        return $query->where(fn (Builder $q) => $q
-            ->where('code', 'like', $like)
-            ->orWhere('reference', 'like', $like)
-            ->orWhere('description', 'like', $like)
-            ->orWhere('brand', 'like', $like));
+        foreach ($words as $word) {
+            $like = '%'.addcslashes($word, '%_\\').'%';
+
+            $query->where(fn (Builder $q) => $q
+                ->where('code', 'like', $like)
+                ->orWhere('reference', 'like', $like)
+                ->orWhere('description', 'like', $like)
+                ->orWhere('brand', 'like', $like));
+        }
+
+        return $query;
     }
 
     /** Disponível abaixo do estoque mínimo configurado. */
