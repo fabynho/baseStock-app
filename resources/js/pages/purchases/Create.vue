@@ -14,7 +14,7 @@ import { LoaderCircle, Plus, Trash2 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 
 const props = defineProps<{
-    floors: Floor[];
+    // floors: Floor[];
 }>();
 
 defineOptions({
@@ -45,15 +45,17 @@ const form = useForm({
 interface Row {
     key: number;
     floor_id: string;
+    floor: Floor | null;
     boxes: string;
     quantity: string;
 }
 
 let nextKey = 1;
-const newRow = (): Row => ({ key: nextKey++, floor_id: '', boxes: '', quantity: '' });
+const newRow = (): Row => ({ key: nextKey++, floor_id: '', floor: null, boxes: '', quantity: '' });
 const rows = ref<Row[]>([newRow()]);
 
-const floorOf = (row: Row): Floor | undefined => props.floors.find((f) => String(f.id) === row.floor_id);
+// const floorOf = (row: Row): Floor | undefined => props.floors.find((f) => String(f.id) === row.floor_id);
+const floorOf = (row: Row): Floor | undefined => row.floor ?? undefined;
 
 // Evita o mesmo piso em duas linhas (o backend também rejeita).
 const isTaken = (floorId: number, row: Row) => rows.value.some((r) => r.key !== row.key && r.floor_id === String(floorId));
@@ -168,11 +170,13 @@ const submit = () => {
                                 <TableCell>
                                     <FloorSearchInput
                                         v-model="row.floor_id"
-                                        :floors="floors"
                                         :invalid="Boolean(error(`items.${i}.floor_id`))"
                                         :is-disabled="(floor) => isTaken(floor.id, row)"
                                         :disabled-label="() => 'já adicionado'"
-                                        @update:model-value="onFloorChange(row)"
+                                        @select="(floor) => {
+                                            row.floor = floor;
+                                            onFloorChange(row);
+                                        }"
                                     >
                                         <template #meta="{ floor }">
                                             {{ formatM2(floor.physical_stock) }} m²
@@ -226,8 +230,8 @@ const submit = () => {
                     </Table>
                 </div>
 
-                <InputError :message="form.errors.items" />
-                <InputError :message="form.errors.stock" />
+                <InputError :message="error('items')" />
+                <InputError :message="error('stock')" />
             </div>
 
             <div class="grid gap-2">

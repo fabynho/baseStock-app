@@ -39,9 +39,10 @@ class PurchaseController extends Controller
 
     public function create(): Response
     {
-        return Inertia::render('purchases/Create', [
-            'floors' => FloorResource::collection(Floor::active()->orderBy('code')->get())->resolve(),
-        ]);
+        // return Inertia::render('purchases/Create', [
+        //     'floors' => FloorResource::collection(Floor::active()->orderBy('code')->get())->resolve(),
+        // ]);
+        return Inertia::render('purchases/Create');
     }
 
     public function store(StorePurchaseRequest $request, StockService $stock): RedirectResponse
