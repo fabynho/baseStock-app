@@ -85,6 +85,11 @@ const mainNavItems: NavItem[] = [
         title: 'Devoluções',
         href: '/customer-returns/create',
         icon: Undo2,
+    },
+    {
+        title: 'Ajustes manuais',
+        href: '/adjustments/create',
+        icon: FolderGit2,
     }
 ];
 

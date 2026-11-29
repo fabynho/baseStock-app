@@ -16,7 +16,7 @@ class ManualAdjustmentController extends Controller
     public function create(): Response
     {
         return Inertia::render('adjustments/Create', [
-            'floors' => FloorResource::collection(Floor::orderBy('code')->get()),
+            'floors' => FloorResource::collection(Floor::orderBy('code')->get())->resolve(),
         ]);
     }
 
