@@ -50,7 +50,7 @@ class FloorController extends Controller
 
     public function create(): Response
     {
-        return Inertia::render('floors/Form');
+        return Inertia::render('floors/Create');
     }
 
     public function store(StoreFloorRequest $request): RedirectResponse
@@ -80,7 +80,7 @@ class FloorController extends Controller
 
     public function edit(Floor $floor): Response
     {
-        return Inertia::render('floors/Form', ['floor' => FloorResource::make($floor)->resolve()]);
+        return Inertia::render('floors/Edit', ['floor' => FloorResource::make($floor)->resolve()]);
     }
 
     public function update(UpdateFloorRequest $request, Floor $floor): RedirectResponse
