@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DataPagination from '@/components/DataPagination.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -50,24 +51,41 @@ const hasFilters = computed(
     () => filters.floor_id !== 'all' || filters.type !== 'all' || !!filters.document_number || !!filters.date_from || !!filters.date_to,
 );
 
+function getFilterParams(extra: Record<string, string | number | undefined> = {}) {
+    return {
+        floor_id: filters.floor_id === 'all' ? undefined : filters.floor_id,
+        type: filters.type === 'all' ? undefined : filters.type,
+        document_number: filters.document_number || undefined,
+        date_from: filters.date_from || undefined,
+        date_to: filters.date_to || undefined,
+        per_page: filters.per_page === '50' ? undefined : filters.per_page,
+        ...extra,
+    };
+}
+
+function visitMovements(params: Record<string, string | number | undefined>) {
+    router.get(index().url, params, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+}
+
+function goToPage(page: number) {
+    if (page < 1 || page > props.movements.meta.last_page || page === props.movements.meta.current_page) {
+        return;
+    }
+
+    visitMovements(getFilterParams({ page }));
+}
+
 // Filtros recarregam só a lista; o campo de documento tem debounce.
 let timer: ReturnType<typeof setTimeout>;
 
 watch(filters, () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
-        router.get(
-            index().url,
-            {
-                floor_id: filters.floor_id === 'all' ? undefined : filters.floor_id,
-                type: filters.type === 'all' ? undefined : filters.type,
-                document_number: filters.document_number || undefined,
-                date_from: filters.date_from || undefined,
-                date_to: filters.date_to || undefined,
-                per_page: filters.per_page === '50' ? undefined : filters.per_page,
-            },
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
+        visitMovements(getFilterParams({ page: 1 }));
     }, 300);
 });
 
@@ -78,7 +96,6 @@ const clearFilters = () => {
     filters.date_from = '';
     filters.date_to = '';
 };
-
 </script>
 
 <template>
@@ -208,22 +225,6 @@ const clearFilters = () => {
             </Table>
         </div>
 
-        <div v-if="movements.meta.total > 0" class="flex items-center justify-between text-sm text-muted-foreground">
-            <span>Mostrando {{ movements.meta.from }}–{{ movements.meta.to }} de {{ movements.meta.total }}</span>
-
-            <div class="flex items-center gap-2">
-                <Button v-if="movements.links.prev" variant="outline" size="sm" as-child>
-                    <Link :href="movements.links.prev" preserve-scroll>Anterior</Link>
-                </Button>
-                <Button v-else variant="outline" size="sm" disabled>Anterior</Button>
-
-                <span>Página {{ movements.meta.current_page }} de {{ movements.meta.last_page }}</span>
-
-                <Button v-if="movements.links.next" variant="outline" size="sm" as-child>
-                    <Link :href="movements.links.next" preserve-scroll>Próxima</Link>
-                </Button>
-                <Button v-else variant="outline" size="sm" disabled>Próxima</Button>
-            </div>
-        </div>
+        <DataPagination :meta="movements.meta" @change-page="goToPage" />
     </div>
 </template>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ConfirmDeliveryDialog from '@/components/deliveries/ConfirmDeliveryDialog.vue';
+import DataPagination from '@/components/DataPagination.vue';
 import Heading from '@/components/Heading.vue';
 import SaleStatusBadge from '@/components/sales/SaleStatusBadge.vue';
 import { Badge } from '@/components/ui/badge';
@@ -28,16 +29,36 @@ defineOptions({
 
 // Busca com debounce: recarrega só a lista, mantendo o foco no campo.
 const search = ref(props.filters.search ?? '');
+
+function getFilterParams(extra: Record<string, string | number | undefined> = {}) {
+    return {
+        search: search.value || undefined,
+        ...extra,
+    };
+};
+
+function visitDelivery(params: Record<string, string | number | undefined>) {
+    router.get(deliveriesIndex().url, params, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+};
+
+function goToPage(page: number) {
+    if (page < 1 || page > props.sales.meta.last_page || page === props.sales.meta.current_page) {
+        return;
+    }
+
+    visitDelivery(getFilterParams({ page }));
+}
+
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 watch(search, (value) => {
     clearTimeout(timer);
     timer = setTimeout(() => {
-        router.get(
-            deliveriesIndex().url,
-            { search: value.trim() || undefined },
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
+        visitDelivery(getFilterParams({ page: 1 }));
     }, 300);
 });
 
@@ -138,23 +159,7 @@ watch(dialogOpen, (isOpen) => {
             </Table>
         </div>
 
-        <div v-if="sales.meta.total > 0" class="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-            <span class="tabular-nums">Mostrando {{ sales.meta.from }}–{{ sales.meta.to }} de {{ sales.meta.total }}</span>
-
-            <div class="flex items-center gap-2">
-                <Button v-if="sales.links.prev" variant="outline" size="sm" as-child>
-                    <Link :href="sales.links.prev" preserve-scroll>Anterior</Link>
-                </Button>
-                <Button v-else variant="outline" size="sm" disabled>Anterior</Button>
-
-                <span class="px-1 tabular-nums">Página {{ sales.meta.current_page }} de {{ sales.meta.last_page }}</span>
-
-                <Button v-if="sales.links.next" variant="outline" size="sm" as-child>
-                    <Link :href="sales.links.next" preserve-scroll>Próxima</Link>
-                </Button>
-                <Button v-else variant="outline" size="sm" disabled>Próxima</Button>
-            </div>
-        </div>
+        <DataPagination :meta="sales.meta" @changePage="goToPage" />
 
         <ConfirmDeliveryDialog v-model:open="dialogOpen" :sale="selected" :deliverers="deliverers" />
     </div>

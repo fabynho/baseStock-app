@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Heading from '@/components/Heading.vue';
+import DataPagination from '@/components/DataPagination.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -29,12 +30,36 @@ defineOptions({
 
 // Busca com debounce: recarrega só a lista, mantendo o foco no campo.
 const search = ref(props.filters.search ?? '');
+
+function getFilterParams(extra: Record<string, string | number | undefined> = {}) {
+    return {
+        search: search.value || undefined,
+        ...extra,
+    };
+};
+
+function visitFloors(params: Record<string, string | number | undefined>) {
+    router.get(index().url, params, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+};
+
+function goToPage(page: number) {
+    if (page < 1 || page > props.floors.meta.last_page || page === props.floors.meta.current_page) {
+        return;
+    }
+
+    visitFloors(getFilterParams({ page }));
+}
+
 let timer: ReturnType<typeof setTimeout>;
 
 watch(search, (value) => {
     clearTimeout(timer);
     timer = setTimeout(() => {
-        router.get(index().url, { search: value || undefined }, { preserveState: true, preserveScroll: true, replace: true });
+        visitFloors(getFilterParams({ page: 1 }));
     }, 300);
 });
 </script>
@@ -114,22 +139,6 @@ watch(search, (value) => {
             </Table>
         </div>
 
-        <div v-if="floors.meta.total > 0" class="flex items-center justify-between text-sm text-muted-foreground">
-            <span>Mostrando {{ floors.meta.from }}–{{ floors.meta.to }} de {{ floors.meta.total }}</span>
-
-            <div class="flex items-center gap-2">
-                <Button v-if="floors.links.prev" variant="outline" size="sm" as-child>
-                    <Link :href="floors.links.prev" preserve-scroll>Anterior</Link>
-                </Button>
-                <Button v-else variant="outline" size="sm" disabled>Anterior</Button>
-
-                <span>Página {{ floors.meta.current_page }} de {{ floors.meta.last_page }}</span>
-
-                <Button v-if="floors.links.next" variant="outline" size="sm" as-child>
-                    <Link :href="floors.links.next" preserve-scroll>Próxima</Link>
-                </Button>
-                <Button v-else variant="outline" size="sm" disabled>Próxima</Button>
-            </div>
-        </div>
+        <DataPagination :meta="floors.meta" @changePage="goToPage" />
     </div>
 </template>

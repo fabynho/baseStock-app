@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Heading from '@/components/Heading.vue';
+import DataPagination from '@/components/DataPagination.vue';
 import SaleStatusBadge from '@/components/sales/SaleStatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,22 +38,39 @@ const filters = reactive({
     date_to: props.filters.date_to ?? '',
 });
 
+function getFilterParams(extra: Record<string, string | number | undefined> = {}) {
+    return {
+        search: filters.search || undefined,
+        status: filters.status === 'all' ? undefined : filters.status,
+        date_from: filters.date_from || undefined,
+        date_to: filters.date_to || undefined,
+        ...extra,
+    };
+}
+
+function visitSales(params: Record<string, string | number | undefined>) {
+    router.get(index().url, params, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+}
+
+function goToPage(page: number) {
+    if (page < 1 || page > props.sales.meta.last_page || page === props.sales.meta.current_page) {
+        return;
+    }
+
+    visitSales(getFilterParams({ page }));
+}
+
 // Filtros recarregam só a lista; a busca por texto tem debounce.
 let timer: ReturnType<typeof setTimeout>;
 
 watch(filters, () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
-        router.get(
-            index().url,
-            {
-                search: filters.search || undefined,
-                status: filters.status === 'all' ? undefined : filters.status,
-                date_from: filters.date_from || undefined,
-                date_to: filters.date_to || undefined,
-            },
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
+        visitSales(getFilterParams({ page: 1 }));
     }, 300);
 });
 </script>
@@ -133,23 +151,8 @@ watch(filters, () => {
                 </TableBody>
             </Table>
         </div>
-
-        <div v-if="sales.meta.total > 0" class="flex items-center justify-between text-sm text-muted-foreground">
-            <span>Mostrando {{ sales.meta.from }}–{{ sales.meta.to }} de {{ sales.meta.total }}</span>
-
-            <div class="flex items-center gap-2">
-                <Button v-if="sales.links.prev" variant="outline" size="sm" as-child>
-                    <Link :href="sales.links.prev" preserve-scroll>Anterior</Link>
-                </Button>
-                <Button v-else variant="outline" size="sm" disabled>Anterior</Button>
-
-                <span>Página {{ sales.meta.current_page }} de {{ sales.meta.last_page }}</span>
-
-                <Button v-if="sales.links.next" variant="outline" size="sm" as-child>
-                    <Link :href="sales.links.next" preserve-scroll>Próxima</Link>
-                </Button>
-                <Button v-else variant="outline" size="sm" disabled>Próxima</Button>
-            </div>
-        </div>
+        
+        <DataPagination :meta="sales.meta" @change-page="goToPage" />
+        
     </div>
 </template>

@@ -34,7 +34,7 @@ class DashboardController extends Controller
             ->with('seller:id,name')
             ->withSum('items as total_m2', 'quantity_m2')
             ->orderBy('sold_at')
-            ->limit(8)
+            ->limit(4)
             ->get()
             ->map(fn (Sale $sale) => [
                 'id' => $sale->id,
@@ -59,7 +59,7 @@ class DashboardController extends Controller
             ],
             'pending' => $pending,
             'lowStock' => FloorResource::collection(
-                $belowMinimum->orderByRaw('(physical_stock - committed_stock)')->limit(8)->get(),
+                $belowMinimum->orderByRaw('(physical_stock - committed_stock)')->limit(3)->get(),
             )->resolve(),
             'recentMovements' => StockMovementResource::collection(
                 StockMovement::with(['floor:id,code,description,reference', 'user:id,name'])

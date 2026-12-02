@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Heading from '@/components/Heading.vue';
+import DataPagination from '@/components/DataPagination.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -33,21 +34,38 @@ const filters = reactive({
     date_to: props.filters.date_to ?? '',
 });
 
+function getFilterParams(extra: Record<string, string | number | undefined> = {}) {
+    return {
+        search: filters.search || undefined,
+        date_from: filters.date_from || undefined,
+        date_to: filters.date_to || undefined,
+        ...extra,
+    };
+};
+
+function visitPurchase(params: Record<string, string | number | undefined>) {
+    router.get(index().url, params, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+};
+
+function goToPage(page: number) {
+    if (page < 1 || page > props.purchases.meta.last_page || page === props.purchases.meta.current_page) {
+        return;
+    }
+
+    visitPurchase(getFilterParams({ page }));
+}
+
 // Filtros recarregam só a lista; a busca por texto tem debounce.
 let timer: ReturnType<typeof setTimeout>;
 
 watch(filters, () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
-        router.get(
-            index().url,
-            {
-                search: filters.search || undefined,
-                date_from: filters.date_from || undefined,
-                date_to: filters.date_to || undefined,
-            },
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
+        visitPurchase(getFilterParams({ page: 1 }));
     }, 300);
 });
 </script>
@@ -114,22 +132,9 @@ watch(filters, () => {
             </Table>
         </div>
 
-        <div v-if="purchases.meta.total > 0" class="flex items-center justify-between text-sm text-muted-foreground">
-            <span>Mostrando {{ purchases.meta.from }}–{{ purchases.meta.to }} de {{ purchases.meta.total }}</span>
-
-            <div class="flex items-center gap-2">
-                <Button v-if="purchases.links.prev" variant="outline" size="sm" as-child>
-                    <Link :href="purchases.links.prev" preserve-scroll>Anterior</Link>
-                </Button>
-                <Button v-else variant="outline" size="sm" disabled>Anterior</Button>
-
-                <span>Página {{ purchases.meta.current_page }} de {{ purchases.meta.last_page }}</span>
-
-                <Button v-if="purchases.links.next" variant="outline" size="sm" as-child>
-                    <Link :href="purchases.links.next" preserve-scroll>Próxima</Link>
-                </Button>
-                <Button v-else variant="outline" size="sm" disabled>Próxima</Button>
-            </div>
-        </div>
+        <DataPagination
+            :meta="purchases.meta"
+            @changePage="goToPage"
+        />
     </div>
 </template>
