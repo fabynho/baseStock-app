@@ -291,16 +291,25 @@ onBeforeUnmount(() => {
 
                         <TableCell class="text-right tabular-nums text-muted-foreground">
                             {{ formatM2(floor.committed_stock) }} m²
+                            <span v-if="Number(floor.uncovered_stock) > 0" class="block text-xs text-amber-600 dark:text-amber-400">
+                                falta cobrir {{ formatM2(floor.uncovered_stock) }} m²
+                            </span>
                         </TableCell>
+
+                        <!-- <TableCell class="text-right tabular-nums text-muted-foreground">
+                            {{ formatM2(floor.committed_stock) }} m²
+                        </TableCell> -->
 
                         <TableCell
                             class="text-right font-semibold tabular-nums"
                             :class="
-                                floor.below_minimum
+                                Number(floor.available_stock) < 0
+                                    ? 'text-red-600 dark:text-red-400'
+                                    : floor.below_minimum
                                     ? 'text-amber-600 dark:text-amber-400'
                                     : Number(floor.available_stock) <= 0
-                                      ? 'text-red-600 dark:text-red-400'
-                                      : ''
+                                        ? 'text-red-600 dark:text-red-400'
+                                        : ''
                             "
                         >
                             {{ formatM2(floor.available_stock) }} m²

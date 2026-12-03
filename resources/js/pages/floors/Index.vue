@@ -114,11 +114,24 @@ watch(search, (value) => {
                         </TableCell>
                         <TableCell>{{ floor.brand || '—' }}</TableCell>
                         <TableCell class="text-right tabular-nums">{{ formatM2(floor.physical_stock) }}</TableCell>
-                        <TableCell class="text-right tabular-nums">{{ formatM2(floor.committed_stock) }}</TableCell>
-                        <TableCell
+                        <TableCell class="text-right tabular-nums">
+                            {{ formatM2(floor.committed_stock) }}
+                            <span v-if="Number(floor.uncovered_stock) > 0" class="block text-xs text-amber-600 dark:text-amber-400">
+                                falta cobrir {{ formatM2(floor.uncovered_stock) }}
+                            </span>
+                        </TableCell>
+                        <!-- <TableCell class="text-right tabular-nums">{{ formatM2(floor.committed_stock) }}</TableCell> -->
+                        <!-- <TableCell
                             class="text-right font-medium tabular-nums"
                             :class="{ 'text-red-600 dark:text-red-400': floor.below_minimum }"
                             :title="floor.below_minimum ? 'Abaixo do estoque mínimo' : undefined"
+                        >
+                            {{ formatM2(floor.available_stock) }}
+                        </TableCell> -->
+                        <TableCell
+                            class="text-right font-medium tabular-nums"
+                            :class="{ 'text-red-600 dark:text-red-400': floor.below_minimum || Number(floor.available_stock) < 0 }"
+                            :title="Number(floor.available_stock) < 0 ? 'Comprometido acima do físico' : floor.below_minimum ? 'Abaixo do estoque mínimo' : undefined"
                         >
                             {{ formatM2(floor.available_stock) }}
                         </TableCell>

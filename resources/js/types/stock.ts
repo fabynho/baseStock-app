@@ -46,6 +46,7 @@ export interface Floor {
     min_stock_alert: string | null;
     below_minimum: boolean;
     is_active: boolean;
+    uncovered_stock: string;
 }
 
 export interface PurchaseItem {

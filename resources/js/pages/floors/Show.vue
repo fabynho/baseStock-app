@@ -91,7 +91,7 @@ const setKind = (kind: string | null) => {
                 </div>
                 <div class="rounded-xl border p-4">
                     <p class="text-sm text-muted-foreground">Disponível (m²)</p>
-                    <p class="text-2xl font-semibold tabular-nums" :class="{ 'text-red-600 dark:text-red-400': floor.below_minimum }">
+                    <p :class="{ 'text-red-600 dark:text-red-400': floor.below_minimum || Number(floor.available_stock) < 0 }">
                         {{ formatM2(floor.available_stock) }}
                     </p>
                 </div>
@@ -115,6 +115,17 @@ const setKind = (kind: string | null) => {
                     <dd class="font-medium tabular-nums">{{ floor.min_stock_alert ? formatM2(floor.min_stock_alert) : '—' }}</dd>
                 </div>
             </dl>
+            <div
+                v-if="Number(floor.uncovered_stock) > 0"
+                class="rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm"
+            >
+                <p class="font-medium text-amber-700 dark:text-amber-300">
+                    Falta cobrir {{ formatM2(floor.uncovered_stock) }} m²
+                </p>
+                <p class="mt-1 text-muted-foreground">
+                    O comprometido é maior que o estoque físico. As entregas pendentes só serão liberadas até o físico acabar; o restante depende de novas entradas.
+                </p>
+            </div>
         </div>
 
         <!-- Card do histórico -->

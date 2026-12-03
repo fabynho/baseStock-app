@@ -125,4 +125,14 @@ class Floor extends Model
             set: fn (?string $value): ?string => filled($value) ? Str::upper(trim($value), 'UTF-8') : null,
         );
     }
+
+    /** Quanto do comprometido o físico não cobre (comprometido − físico, mínimo 0). */
+    protected function uncoveredStock(): Attribute
+    {
+        return Attribute::get(function (): string {
+            $gap = BigDecimal::of($this->committed_stock ?? '0')->minus($this->physical_stock ?? '0');
+
+            return (string) ($gap->isPositive() ? $gap : BigDecimal::zero())->toScale(4);
+        });
+    }
 }

@@ -27,6 +27,7 @@ class FloorResource extends JsonResource
             'min_stock_alert' => $this->min_stock_alert,
             'below_minimum' => $this->isBelowMinimum(),
             'is_active' => $this->is_active,
+            'uncovered_stock' => $this->uncovered_stock,
         ];
     }
 }

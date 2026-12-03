@@ -54,7 +54,7 @@ const listStyle = ref<Record<string, string>>({});
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 let abortController: AbortController | null = null;
 
-const label = (floor: Floor) => `${floor.code} — ${floor.description}`;
+const label = (floor: Floor) => `${floor.code} — ${floor.description} - ${floor.reference || ''}`;
 
 // Hidrata o piso selecionado caso já exista modelValue e ele esteja em initialFloors.
 watch(

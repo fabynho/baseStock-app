@@ -38,6 +38,14 @@ const form = useForm({
     reason: '',
 });
 
+// físico após a avaria < comprometido → passa a faltar cobertura
+const uncoveredAfter = computed(() => {
+    const floor = selectedFloor.value;
+    if (!floor) return 0;
+    const after = parseDecimal(floor.physical_stock) - parseDecimal(form.quantity_m2);
+    return Math.max(0, parseDecimal(floor.committed_stock) - after);
+});
+
 // Campo auxiliar apenas na UI para converter caixas em m² sem sujar o payload do form.
 const boxes = ref('');
 
@@ -144,6 +152,10 @@ const submit = () => {
                     <InputError :message="form.errors.quantity_m2" />
                 </div>
             </div>
+
+            <p v-if="uncoveredAfter > 0" class="text-xs text-amber-600 dark:text-amber-400">
+                Após a avaria, faltarão {{ formatM2(uncoveredAfter) }} m² para cobrir o comprometido.
+            </p>
 
             <div class="grid gap-2">
                 <Label for="reason">Motivo da quebra / avaria</Label>
