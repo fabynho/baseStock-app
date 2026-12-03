@@ -40,6 +40,7 @@ class StoreSaleRequest extends FormRequest
             'delivery_type' => ['required', Rule::enum(DeliveryType::class)],
             'sold_at' => ['nullable', 'date', 'before_or_equal:now'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'confirm_over_available' => ['sometimes', 'boolean'],
         ] + $this->itemRules();
     }
 
@@ -69,5 +70,10 @@ class StoreSaleRequest extends FormRequest
         return Arr::only($this->validated(), [
             'document_number', 'customer_name', 'seller_id', 'delivery_type', 'sold_at', 'notes',
         ]);
+    }
+
+    public function confirmsOverAvailable(): bool
+    {
+        return $this->boolean('confirm_over_available');
     }
 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\DeliveryType;
 use App\Enums\SaleStatus;
+use App\Exceptions\OverAvailableConfirmationRequired;
 use App\Http\Requests\CancelSaleRequest;
 use App\Http\Requests\DocumentFilterRequest;
 use App\Http\Requests\StoreSaleRequest;
@@ -51,13 +52,25 @@ class SaleController extends Controller
         return Inertia::render('sales/Create', [
             'sellers' => SellerResource::collection(Seller::active()->orderBy('name')->get())->resolve(),
             'deliveryTypes' => DeliveryType::options(),
+            'overAvailable' => session('over_available'),
         ]);
     }
 
     public function store(StoreSaleRequest $request, StockService $stock): RedirectResponse
     {
-        $sale = $stock->createSale($request->saleData(), $request->items(), $request->user());
-
+        try {
+            $sale = $stock->createSale(
+                $request->saleData(),
+                $request->items(),
+                $request->user(),
+                $request->confirmsOverAvailable(),
+            );
+        } catch (OverAvailableConfirmationRequired $e) {
+            return back()
+                ->withErrors(['over_available' => $e->getMessage()])
+                ->with('over_available', $e->items);
+        }
+        
         return to_route('sales.show', $sale)->with('success', 'Venda registrada.');
     }
 

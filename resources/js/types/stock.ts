@@ -161,3 +161,12 @@ export interface CustomerReturn {
     items?: CustomerReturnItem[];
 }
 
+export interface OverAvailableItem {
+    floor_id: number;
+    code: string;
+    description: string;
+    requested: string;
+    available: string;
+    physical: string;
+}
+

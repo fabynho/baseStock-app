@@ -6,6 +6,7 @@ use App\Enums\DeliveryType;
 use App\Enums\SaleStatus;
 use App\Enums\StockMovementType;
 use App\Exceptions\StockException;
+use App\Exceptions\OverAvailableConfirmationRequired;
 use App\Models\CustomerReturn;
 use App\Models\CustomerReturnItem;
 use App\Models\Deliverer;
@@ -215,29 +216,6 @@ class StockService
         });
     }
 
-    // public function registerCustomerReturn(
-    //     Floor|int $floor,
-    //     string|int|float $quantityM2,
-    //     User $user,
-    //     string $documentNumber,
-    //     string $reason,
-    // ): StockMovement {
-    //     $this->requireFilled($documentNumber, 'Número do documento');
-    //     $this->requireFilled($reason, 'Motivo');
-    //     $qty = $this->positive($quantityM2);
-
-    //     return DB::transaction(fn () => $this->apply(
-    //         $this->lockFloor($floor),
-    //         StockMovementType::CustomerReturnIn,
-    //         $qty,
-    //         physicalDelta: $qty,
-    //         committedDelta: $this->zero(),
-    //         user: $user,
-    //         documentNumber: $documentNumber,
-    //         reason: $reason,
-    //     ));
-    // }
-
     // =====================================================================
     // Fluxo C — Quebras e avarias
     // =====================================================================
@@ -253,7 +231,7 @@ class StockService
 
         return DB::transaction(function () use ($floor, $qty, $user, $reason) {
             $locked = $this->lockFloor($floor);
-            $this->assertAvailable($locked, $qty);
+            $this->assertPhysical($locked, $qty);
 
             return $this->apply(
                 $locked,
@@ -315,7 +293,7 @@ class StockService
      * } $data
      * @param array<int, array{floor_id: int, quantity_m2: string|int|float}> $items
      */
-    public function createSale(array $data, array $items, User $user): Sale
+    public function createSale(array $data, array $items, User $user, bool $confirmOverAvailable = false): Sale
     {
         $type = $data['delivery_type'] instanceof DeliveryType
             ? $data['delivery_type']
@@ -323,17 +301,35 @@ class StockService
 
         $lines = $this->consolidateItems($items);
 
-        return DB::transaction(function () use ($data, $type, $lines, $user) {
+        return DB::transaction(function () use ($data, $type, $lines, $user, $confirmOverAvailable) {
             $floors = $this->lockFloors(array_keys($lines));
 
             // Valida TODOS os itens antes de gravar qualquer coisa.
+            $overAvailable = []; // floor_id => disponível no momento
+
             foreach ($lines as $floorId => $qty) {
                 $floor = $floors[$floorId];
 
                 if (! $floor->is_active) {
                     throw StockException::inactiveFloor($floor);
                 }
-                $this->assertAvailable($floor, $qty);
+
+                $physical = $this->decimal($floor->physical_stock);
+                $available = $physical->minus($this->decimal($floor->committed_stock));
+
+                // Bloqueio: nunca vender mais que o físico.
+                if ($qty->isGreaterThan($physical)) {
+                    throw StockException::insufficientPhysical($floor, $qty, $physical);
+                }
+
+                // Aviso: acima do disponível (já prometido a outros), mas dentro do físico.
+                if ($qty->isGreaterThan($available)) {
+                    $overAvailable[$floorId] = $available;
+                }
+            }
+
+            if ($overAvailable !== [] && ! $confirmOverAvailable) {
+                throw $this->overAvailableWarning($floors, $lines, $overAvailable);
             }
 
             $immediate = ! $type->requiresReservation();
@@ -342,7 +338,7 @@ class StockService
                 'document_number' => $data['document_number'],
                 'customer_name' => $data['customer_name'],
                 'seller_id' => $data['seller_id'],
-                'deliverer_id' => null, // definido na confirmação da entrega
+                'deliverer_id' => null,
                 'delivery_type' => $type,
                 'status' => $immediate ? SaleStatus::Delivered : SaleStatus::PendingDelivery,
                 'sold_at' => $data['sold_at'] ?? now(),
@@ -358,8 +354,12 @@ class StockService
                     'quantity_m2' => (string) $qty,
                 ]);
 
+                // Auditoria: registra no kardex que o usuário confirmou vender acima do disponível.
+                $reason = isset($overAvailable[$floorId])
+                    ? $this->overAvailableReason($overAvailable[$floorId], $qty)
+                    : null;
+
                 if ($immediate) {
-                    // Cenário 1: baixa direta do físico.
                     $this->apply(
                         $floors[$floorId],
                         StockMovementType::SaleDeliveryOut,
@@ -369,9 +369,9 @@ class StockService
                         user: $user,
                         documentNumber: $sale->document_number,
                         saleId: $sale->id,
+                        reason: $reason,
                     );
                 } else {
-                    // Cenário 2 / etapa 1: apenas compromete.
                     $this->apply(
                         $floors[$floorId],
                         StockMovementType::SaleReservation,
@@ -381,6 +381,7 @@ class StockService
                         user: $user,
                         documentNumber: $sale->document_number,
                         saleId: $sale->id,
+                        reason: $reason,
                     );
                 }
             }
@@ -388,6 +389,79 @@ class StockService
             return $sale->load('items.floor');
         });
     }
+    // public function createSale(array $data, array $items, User $user): Sale
+    // {
+    //     $type = $data['delivery_type'] instanceof DeliveryType
+    //         ? $data['delivery_type']
+    //         : DeliveryType::from($data['delivery_type']);
+
+    //     $lines = $this->consolidateItems($items);
+
+    //     return DB::transaction(function () use ($data, $type, $lines, $user) {
+    //         $floors = $this->lockFloors(array_keys($lines));
+
+    //         // Valida TODOS os itens antes de gravar qualquer coisa.
+    //         foreach ($lines as $floorId => $qty) {
+    //             $floor = $floors[$floorId];
+
+    //             if (! $floor->is_active) {
+    //                 throw StockException::inactiveFloor($floor);
+    //             }
+    //             $this->assertAvailable($floor, $qty);
+    //         }
+
+    //         $immediate = ! $type->requiresReservation();
+
+    //         $sale = Sale::create([
+    //             'document_number' => $data['document_number'],
+    //             'customer_name' => $data['customer_name'],
+    //             'seller_id' => $data['seller_id'],
+    //             'deliverer_id' => null, // definido na confirmação da entrega
+    //             'delivery_type' => $type,
+    //             'status' => $immediate ? SaleStatus::Delivered : SaleStatus::PendingDelivery,
+    //             'sold_at' => $data['sold_at'] ?? now(),
+    //             'delivered_at' => $immediate ? now() : null,
+    //             'notes' => $data['notes'] ?? null,
+    //             'created_by' => $user->id,
+    //         ]);
+
+    //         foreach ($lines as $floorId => $qty) {
+    //             SaleItem::create([
+    //                 'sale_id' => $sale->id,
+    //                 'floor_id' => $floorId,
+    //                 'quantity_m2' => (string) $qty,
+    //             ]);
+
+    //             if ($immediate) {
+    //                 // Cenário 1: baixa direta do físico.
+    //                 $this->apply(
+    //                     $floors[$floorId],
+    //                     StockMovementType::SaleDeliveryOut,
+    //                     $qty,
+    //                     physicalDelta: $qty->negated(),
+    //                     committedDelta: $this->zero(),
+    //                     user: $user,
+    //                     documentNumber: $sale->document_number,
+    //                     saleId: $sale->id,
+    //                 );
+    //             } else {
+    //                 // Cenário 2 / etapa 1: apenas compromete.
+    //                 $this->apply(
+    //                     $floors[$floorId],
+    //                     StockMovementType::SaleReservation,
+    //                     $qty,
+    //                     physicalDelta: $this->zero(),
+    //                     committedDelta: $qty,
+    //                     user: $user,
+    //                     documentNumber: $sale->document_number,
+    //                     saleId: $sale->id,
+    //                 );
+    //             }
+    //         }
+
+    //         return $sale->load('items.floor');
+    //     });
+    // }
 
     /**
      * Cenário 2 / etapa 2: baixa física de venda pendente.
@@ -411,6 +485,16 @@ class StockService
 
             $items = $locked->items()->orderBy('floor_id')->get();
             $floors = $this->lockFloors($items->pluck('floor_id')->all());
+
+            // Bloqueio: o físico nunca pode ficar negativo na entrega.
+            foreach ($items as $item) {
+                $qty = $this->decimal($item->quantity_m2);
+                $physical = $this->decimal($floors[$item->floor_id]->physical_stock);
+
+                if ($qty->isGreaterThan($physical)) {
+                    throw StockException::deliveryWithoutStock($locked, $floors[$item->floor_id], $qty, $physical);
+                }
+            }
 
             foreach ($items as $item) {
                 $qty = $this->decimal($item->quantity_m2);
@@ -509,9 +593,9 @@ class StockService
         if ($committed->isNegative()) {
             throw StockException::negativeCommitted($floor);
         }
-        if ($committed->isGreaterThan($physical)) {
-            throw StockException::belowCommitted($floor);
-        }
+        // if ($committed->isGreaterThan($physical)) {
+        //     throw StockException::belowCommitted($floor);
+        // }
 
         $floor->forceFill([
             'physical_stock' => (string) $physical,
@@ -577,13 +661,57 @@ class StockService
     }
 
     /** quantity <= physical - committed */
-    private function assertAvailable(Floor $floor, BigDecimal $qty): void
-    {
-        $available = $this->decimal($floor->physical_stock)->minus($this->decimal($floor->committed_stock));
+    // private function assertAvailable(Floor $floor, BigDecimal $qty): void
+    // {
+    //     $available = $this->decimal($floor->physical_stock)->minus($this->decimal($floor->committed_stock));
 
-        if ($qty->isGreaterThan($available)) {
-            throw StockException::insufficientStock($floor, $qty, $available);
+    //     if ($qty->isGreaterThan($available)) {
+    //         throw StockException::insufficientStock($floor, $qty, $available);
+    //     }
+    // }
+
+    /** quantity <= physical */
+    private function assertPhysical(Floor $floor, BigDecimal $qty): void
+    {
+        $physical = $this->decimal($floor->physical_stock);
+
+        if ($qty->isGreaterThan($physical)) {
+            throw StockException::insufficientPhysical($floor, $qty, $physical);
         }
+    }
+
+    private function overAvailableReason(BigDecimal $available, BigDecimal $qty): string
+    {
+        return sprintf(
+            'Confirmado acima do disponível (disp. %s m², vendido %s m²).',
+            $available->toScale(self::SCALE),
+            $qty->toScale(self::SCALE),
+        );
+    }
+
+    /**
+     * @param  Collection<int, Floor>  $floors
+     * @param  array<int, BigDecimal>  $lines
+     * @param  array<int, BigDecimal>  $overAvailable
+     */
+    private function overAvailableWarning(Collection $floors, array $lines, array $overAvailable): OverAvailableConfirmationRequired
+    {
+        $items = [];
+
+        foreach ($overAvailable as $floorId => $available) {
+            $floor = $floors[$floorId];
+
+            $items[] = [
+                'floor_id' => $floorId,
+                'code' => $floor->code,
+                'description' => $floor->description,
+                'requested' => (string) $lines[$floorId]->toScale(self::SCALE),
+                'available' => (string) $available->toScale(self::SCALE),
+                'physical' => (string) $this->decimal($floor->physical_stock),
+            ];
+        }
+
+        return new OverAvailableConfirmationRequired($items);
     }
 
     /**

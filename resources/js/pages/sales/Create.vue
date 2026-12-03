@@ -3,21 +3,22 @@ import FloorSearchInput from '@/components/floors/FloorSearchInput.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatM2, parseDecimal, toDecimalInput } from '@/lib/format';
 import { index, store } from '@/routes/sales';
-import type { EnumOption, Floor, Seller } from '@/types/stock';
+import type { EnumOption, Floor, OverAvailableItem, Seller } from '@/types/stock';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { LoaderCircle, Plus, Trash2 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { AlertTriangle, LoaderCircle, Plus, Trash2 } from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
 
 const props = defineProps<{
     sellers: Seller[];
-    // floors: Floor[];
     deliveryTypes: EnumOption[];
+    overAvailable?: OverAvailableItem[] | null; // aviso devolvido pelo backend (flash)
 }>();
 
 defineOptions({
@@ -74,13 +75,45 @@ const floorOf = (row: Row): Floor | undefined => row.floor ?? undefined;
 // Evita o mesmo piso em duas linhas (o backend também rejeita).
 const isTaken = (floorId: number, row: Row) => rows.value.some((r) => r.key !== row.key && r.floor_id === String(floorId));
 
-const hasStock = (floor: Floor) => parseDecimal(floor.available_stock) > 0;
+// Só o estoque físico impede a seleção: o disponível pode estar zerado/negativo (vira aviso).
+const hasStock = (floor: Floor) => parseDecimal(floor.physical_stock) > 0;
 
-// Aviso de UX apenas: a checagem real (com lock) é do backend.
-const exceeds = (row: Row) => {
+// Níveis (apenas UX; a validação real, com lock, é do backend):
+//  ok      → dentro do disponível
+//  warning → acima do disponível, mas dentro do físico (exige confirmação)
+//  blocked → acima do físico (não pode vender)
+type Level = 'ok' | 'warning' | 'blocked';
+
+const levelOf = (row: Row): Level => {
     const floor = floorOf(row);
-    return !!floor && parseDecimal(row.quantity) > parseDecimal(floor.available_stock);
+    const qty = parseDecimal(row.quantity);
+
+    if (!floor || qty <= 0) return 'ok';
+    if (qty > parseDecimal(floor.physical_stock)) return 'blocked';
+    if (qty > parseDecimal(floor.available_stock)) return 'warning';
+
+    return 'ok';
 };
+
+const hasBlocked = computed(() => rows.value.some((row) => levelOf(row) === 'blocked'));
+
+const localWarnings = computed<OverAvailableItem[]>(() =>
+    rows.value.flatMap((row) => {
+        const floor = floorOf(row);
+        if (!floor || levelOf(row) !== 'warning') return [];
+
+        return [
+            {
+                floor_id: floor.id,
+                code: floor.code,
+                description: floor.description,
+                requested: String(parseDecimal(row.quantity)),
+                available: floor.available_stock,
+                physical: floor.physical_stock,
+            },
+        ];
+    }),
+);
 
 const addRow = () => rows.value.push(newRow());
 const removeRow = (row: Row) => {
@@ -122,15 +155,51 @@ const total = computed(() => rows.value.reduce((sum, row) => sum + parseDecimal(
 // Erros do Laravel chegam como "items.0.floor_id".
 const error = (key: string): string | undefined => (form.errors as Record<string, string | undefined>)[key];
 
-const submit = () => {
+// ---- Confirmação de venda acima do disponível ----
+const confirmOpen = ref(false);
+const serverItems = ref<OverAvailableItem[] | null>(null);
+
+// Se o backend recusou por aviso (saldo mudou desde que o piso foi buscado), reabre o diálogo.
+watch(
+    () => props.overAvailable,
+    (items) => {
+        if (items?.length) {
+            serverItems.value = items;
+            confirmOpen.value = true;
+        }
+    },
+);
+
+// Prefere os dados locais; cai nos do servidor quando o aviso veio do backend.
+const dialogItems = computed(() => (localWarnings.value.length ? localWarnings.value : (serverItems.value ?? [])));
+
+const send = (confirmOverAvailable: boolean) => {
     form.transform((data) => ({
         ...data,
         seller_id: data.seller_id ? Number(data.seller_id) : null,
+        confirm_over_available: confirmOverAvailable,
         items: rows.value.map((row) => ({
             floor_id: row.floor_id ? Number(row.floor_id) : null,
             quantity_m2: row.quantity,
         })),
     })).post(store.url(), { preserveScroll: true });
+};
+
+const submit = () => {
+    if (hasBlocked.value) return;
+
+    if (localWarnings.value.length > 0) {
+        serverItems.value = null;
+        confirmOpen.value = true;
+        return;
+    }
+
+    send(false);
+};
+
+const confirmSale = () => {
+    confirmOpen.value = false;
+    send(true);
 };
 </script>
 
@@ -216,11 +285,11 @@ const submit = () => {
                                         v-model="row.floor_id"
                                         :invalid="Boolean(error(`items.${i}.floor_id`))"
                                         :is-disabled="(floor) => isTaken(floor.id, row) || !hasStock(floor)"
-                                        :disabled-label="(floor) => (isTaken(floor.id, row) ? 'já adicionado' : 'sem estoque')"
+                                        :disabled-label="(floor) => (isTaken(floor.id, row) ? 'já adicionado' : 'sem estoque físico')"
                                         @select="(floor) => onFloorSelect(row, floor)"
                                     >
                                         <template #meta="{ floor }">
-                                            disp. {{ formatM2(floor.available_stock) }} m²
+                                            disp. {{ formatM2(floor.available_stock) }} · fís. {{ formatM2(floor.physical_stock) }} m²
                                         </template>
                                     </FloorSearchInput>
                                     <p v-if="floorOf(row)" class="mt-1 text-xs text-muted-foreground">
@@ -248,10 +317,18 @@ const submit = () => {
                                         inputmode="decimal"
                                         placeholder="0,00"
                                         autocomplete="off"
-                                        :class="{ 'border-red-500': exceeds(row) }"
+                                        :class="{
+                                            'border-red-500': levelOf(row) === 'blocked',
+                                            'border-amber-500': levelOf(row) === 'warning',
+                                        }"
                                         @input="onQuantityInput(row)"
                                     />
-                                    <p v-if="exceeds(row)" class="mt-1 text-xs text-red-600 dark:text-red-400">Maior que o disponível.</p>
+                                    <p v-if="levelOf(row) === 'blocked'" class="mt-1 text-xs text-red-600 dark:text-red-400">
+                                        Maior que o estoque físico: não é possível vender.
+                                    </p>
+                                    <p v-else-if="levelOf(row) === 'warning'" class="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                                        Acima do disponível: exige confirmação.
+                                    </p>
                                     <InputError :message="error(`items.${i}.quantity_m2`)" />
                                 </TableCell>
 
@@ -281,7 +358,7 @@ const submit = () => {
                 </div>
 
                 <InputError :message="error('items')" />
-                <!-- Regras de estoque (ex.: disponível insuficiente) vindas do StockService -->
+                <!-- Regras de estoque (ex.: físico insuficiente) vindas do StockService -->
                 <InputError :message="error('stock')" />
             </div>
 
@@ -297,7 +374,7 @@ const submit = () => {
             </div>
 
             <div class="flex items-center gap-3">
-                <Button type="submit" :disabled="form.processing">
+                <Button type="submit" :disabled="form.processing || hasBlocked">
                     <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
                     Registrar venda
                 </Button>
@@ -307,5 +384,41 @@ const submit = () => {
                 </Button>
             </div>
         </form>
+
+        <!-- Confirmação: venda acima do disponível (já prometido a outros clientes) -->
+        <Dialog v-model:open="confirmOpen">
+            <DialogContent class="sm:max-w-xl">
+                <DialogHeader class="space-y-3">
+                    <DialogTitle class="flex items-center gap-2">
+                        <AlertTriangle class="h-5 w-5 text-amber-500" />
+                        Vender acima do disponível?
+                    </DialogTitle>
+                    <DialogDescription>
+                        Os pisos abaixo têm estoque físico, mas parte dele já está comprometida com outras vendas. Ao confirmar, o comprometido passa do físico
+                        e a confirmação é registrada no kardex.
+                    </DialogDescription>
+                </DialogHeader>
+
+                <ul class="space-y-3">
+                    <li v-for="item in dialogItems" :key="item.floor_id" class="rounded-lg border p-3 text-sm">
+                        <p class="font-medium">{{ item.code }} — {{ item.description }}</p>
+                        <p class="mt-1 text-muted-foreground tabular-nums">
+                            Vendendo {{ formatM2(item.requested) }} m² · Disponível {{ formatM2(item.available) }} m² · Físico {{ formatM2(item.physical) }} m²
+                        </p>
+                    </li>
+                </ul>
+
+                <DialogFooter class="gap-2">
+                    <DialogClose as-child>
+                        <Button type="button" variant="secondary">Voltar</Button>
+                    </DialogClose>
+
+                    <Button type="button" :disabled="form.processing" @click="confirmSale">
+                        <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
+                        Confirmar venda
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     </div>
 </template>

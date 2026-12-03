@@ -42,13 +42,33 @@ class StockException extends DomainException
         return new self("O piso {$floor->code} está inativo e não pode ser movimentado.");
     }
 
-    public static function insufficientStock(Floor $floor, BigDecimal $requested, BigDecimal $available): self
+    // public static function insufficientStock(Floor $floor, BigDecimal $requested, BigDecimal $available): self
+    // {
+    //     return new self(sprintf(
+    //         'Estoque disponível insuficiente para o piso %s: solicitado %s m², disponível %s m².',
+    //         $floor->code,
+    //         $requested->toScale(4),
+    //         $available->toScale(4),
+    //     ));
+    // }
+    public static function insufficientPhysical(Floor $floor, BigDecimal $requested, BigDecimal $physical): self
     {
         return new self(sprintf(
-            'Estoque disponível insuficiente para o piso %s: solicitado %s m², disponível %s m².',
+            'Estoque físico insuficiente para o piso %s: solicitado %s m², físico %s m².',
             $floor->code,
             $requested->toScale(4),
-            $available->toScale(4),
+            $physical->toScale(4),
+        ));
+    }
+
+    public static function deliveryWithoutStock(Sale $sale, Floor $floor, BigDecimal $requested, BigDecimal $physical): self
+    {
+        return new self(sprintf(
+            'Não é possível entregar a venda %s: piso %s precisa de %s m², mas o físico é %s m².',
+            $sale->document_number,
+            $floor->code,
+            $requested->toScale(4),
+            $physical->toScale(4),
         ));
     }
 
@@ -57,10 +77,10 @@ class StockException extends DomainException
         return new self("A operação deixaria o estoque físico do piso {$floor->code} negativo.");
     }
 
-    public static function belowCommitted(Floor $floor): self
-    {
-        return new self("A operação deixaria o estoque físico do piso {$floor->code} menor que o comprometido. Trate as reservas antes.");
-    }
+    // public static function belowCommitted(Floor $floor): self
+    // {
+    //     return new self("A operação deixaria o estoque físico do piso {$floor->code} menor que o comprometido. Trate as reservas antes.");
+    // }
 
     public static function negativeCommitted(Floor $floor): self
     {
