@@ -62,6 +62,13 @@ const submit = () => {
                     </DialogDescription>
                 </DialogHeader>
 
+                <div v-if="sale?.stock_cover && !sale.stock_cover.ready" class="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+                    <p class="font-medium text-amber-700 dark:text-amber-300">O estoque físico não cobre esta venda. A baixa será recusada.</p>
+                    <ul class="mt-1 space-y-0.5 text-muted-foreground tabular-nums">
+                        <li v-for="s in sale.stock_cover.shortages" :key="s.floor_id">{{ s.code }}: faltam {{ formatM2(s.missing) }} m²</li>
+                    </ul>
+                </div>
+
                 <div v-if="sale" class="space-y-4 rounded-lg border bg-muted/30 p-3.5 text-sm">
                     <div class="flex flex-wrap items-start justify-between gap-2 border-b pb-3">
                         <div>

@@ -94,6 +94,7 @@ export interface Sale {
     can_confirm: boolean;
     can_cancel: boolean;
     can_return: boolean;
+    stock_cover?: StockCover | null;
 }
 
 export interface StockMovement {
@@ -168,5 +169,18 @@ export interface OverAvailableItem {
     requested: string;
     available: string;
     physical: string;
+}
+
+export interface StockCoverShortage {
+    floor_id: number;
+    code: string;
+    requested: string;
+    physical: string;
+    missing: string;
+}
+
+export interface StockCover {
+    ready: boolean;
+    shortages: StockCoverShortage[];
 }
 

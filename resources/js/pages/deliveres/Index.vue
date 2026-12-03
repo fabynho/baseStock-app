@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ConfirmDeliveryDialog from '@/components/deliveries/ConfirmDeliveryDialog.vue';
+import SaleStockCoverBadge from '@/components/sales/SaleStockCoverBadge.vue';
 import DataPagination from '@/components/DataPagination.vue';
 import Heading from '@/components/Heading.vue';
 import SaleStatusBadge from '@/components/sales/SaleStatusBadge.vue';
@@ -7,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, formatM2 } from '@/lib/format';
 import { index as deliveriesIndex } from '@/routes/deliveres';
 import { show } from '@/routes/sales';
 import type { Deliverer, Paginated, Sale } from '@/types/stock';
@@ -121,6 +122,7 @@ watch(dialogOpen, (isOpen) => {
                         <TableHead>Vendedor</TableHead>
                         <TableHead class="w-40">Tipo</TableHead>
                         <TableHead class="w-44">Data da venda</TableHead>
+                        <TableHead class="w-44">Estoque</TableHead>
                         <TableHead class="w-48 text-right">Ação</TableHead>
                     </TableRow>
                 </TableHeader>
@@ -146,6 +148,14 @@ watch(dialogOpen, (isOpen) => {
                         </TableCell>
                         <TableCell class="whitespace-nowrap text-muted-foreground tabular-nums">
                             {{ formatDateTime(sale.sold_at) }}
+                        </TableCell>
+                        <TableCell>
+                            <SaleStockCoverBadge :cover="sale.stock_cover" />
+                            <ul v-if="sale.stock_cover && !sale.stock_cover.ready" class="mt-1 space-y-0.5 text-xs text-amber-600 dark:text-amber-400">
+                                <li v-for="s in sale.stock_cover.shortages" :key="s.floor_id" class="tabular-nums">
+                                    {{ s.code }}: faltam {{ formatM2(s.missing) }} m²
+                                </li>
+                            </ul>
                         </TableCell>
                         <TableCell class="text-right whitespace-nowrap">
                             <Button v-if="sale.can_confirm" size="sm" @click="openConfirm(sale)">

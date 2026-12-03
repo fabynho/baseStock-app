@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Brick\Math\BigDecimal;
 
 class SaleResource extends JsonResource
 {
@@ -30,11 +31,48 @@ class SaleResource extends JsonResource
             'creator' => $this->whenLoaded('creator', fn () => ['id' => $this->creator->id, 'name' => $this->creator->name]),
             // 'items' => SaleItemResource::collection($this->whenLoaded('items')),
             'items' => $this->whenLoaded('items'),
+            'stock_cover' => $this->whenLoaded('items', fn () => $this->stockCover()),
             // Flags prontas para a UI (a autorização real continua no backend)
             'can_confirm' => $this->isPending(),
             'can_cancel' => $this->isPending(),
             'can_return' => $this->isDelivered(),
             // 'can_cancel' => $this->isPending() && ($request->user()->isAdmin()),
         ];
+    }
+
+    /**
+     * Cobertura simples por venda (apenas informativa): compara cada item com o estoque físico atual.
+     * Só se aplica a vendas pendentes e exige items.floor carregado (senão devolve null, sem N+1).
+     *
+     * @return array{ready: bool, shortages: array<int, array<string, mixed>>}|null
+     */
+    private function stockCover(): ?array
+    {
+        if (! $this->isPending()) {
+            return null;
+        }
+
+        $shortages = [];
+
+        foreach ($this->items as $item) {
+            if (! $item->relationLoaded('floor') || $item->floor === null) {
+                return null;
+            }
+
+            $requested = BigDecimal::of($item->quantity_m2);
+            $physical = BigDecimal::of($item->floor->physical_stock);
+
+            if ($requested->isGreaterThan($physical)) {
+                $shortages[] = [
+                    'floor_id' => $item->floor_id,
+                    'code' => $item->floor->code,
+                    'requested' => (string) $requested->toScale(4),
+                    'physical' => (string) $physical->toScale(4),
+                    'missing' => (string) $requested->minus($physical)->toScale(4),
+                ];
+            }
+        }
+
+        return ['ready' => $shortages === [], 'shortages' => $shortages];
     }
 }

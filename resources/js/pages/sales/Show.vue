@@ -2,6 +2,7 @@
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import SaleStatusBadge from '@/components/sales/SaleStatusBadge.vue';
+import SaleStockCoverBadge from '@/components/sales/SaleStockCoverBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -108,7 +109,11 @@ const cancelSale = () => {
         <dl class="grid max-w-4xl gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div class="rounded-xl border p-4">
                 <dt class="text-sm text-muted-foreground">Status</dt>
-                <dd class="mt-1"><SaleStatusBadge :status="sale.status" /></dd>
+                <dd class="mt-1 flex flex-wrap items-center gap-2">
+                    <SaleStatusBadge :status="sale.status" />
+                    <SaleStockCoverBadge :cover="sale.stock_cover" />
+                </dd>
+                <!-- <dd class="mt-1"><SaleStatusBadge :status="sale.status" /></dd> -->
             </div>
             <div class="rounded-xl border p-4">
                 <dt class="text-sm text-muted-foreground">Cliente</dt>
@@ -229,6 +234,15 @@ const cancelSale = () => {
                     </Table>
                 </div>
             </div>
+        </div>
+
+        <div v-if="sale.stock_cover && !sale.stock_cover.ready" class="max-w-4xl rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm">
+            <p class="font-medium text-amber-700 dark:text-amber-300">Estoque físico insuficiente para entregar esta venda agora.</p>
+            <ul class="mt-2 space-y-0.5 text-muted-foreground tabular-nums">
+                <li v-for="s in sale.stock_cover.shortages" :key="s.floor_id">
+                    {{ s.code }}: venda {{ formatM2(s.requested) }} m² · físico {{ formatM2(s.physical) }} m² · faltam {{ formatM2(s.missing) }} m²
+                </li>
+            </ul>
         </div>
 
         <!-- Confirmar entrega / retirada -->
