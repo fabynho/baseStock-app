@@ -9,6 +9,7 @@ import type { Floor } from '@/types/stock';
 import { Form } from '@inertiajs/vue3';
 import { LoaderCircle } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
+import type { Page } from '@inertiajs/core';
 
 const props = withDefaults(
     defineProps<{
@@ -27,7 +28,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-    saved: [];
+    saved: [page: Page];
     cancel: [];
 }>();
 
@@ -55,9 +56,10 @@ watch(
         :key="floor?.id ?? 'create'"
         v-bind="formAction"
         class="space-y-6"
-        @success="emit('saved')"
+        @success="(page) => emit('saved', page)"
         v-slot="{ errors, processing }"
     >
+        <input v-if="inModal" type="hidden" name="from_modal" value="1" />
         <div class="grid gap-6 sm:grid-cols-2">
             <div class="grid gap-2">
                 <Label for="code">Código</Label>

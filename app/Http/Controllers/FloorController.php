@@ -55,7 +55,16 @@ class FloorController extends Controller
 
     public function store(StoreFloorRequest $request): RedirectResponse
     {
-        Floor::create($request->validated());
+        // Floor::create($request->validated());
+
+        // return to_route('floors.index')->with('success', 'Piso cadastrado.');
+        $floor = Floor::create($request->validated());
+
+        if ($request->boolean('from_modal')) {
+            return back()
+                ->with('success', 'Piso cadastrado.')
+                ->with('created_floor', $floor);
+        }
 
         return to_route('floors.index')->with('success', 'Piso cadastrado.');
     }

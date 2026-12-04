@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import FloorSearchInput from '@/components/floors/FloorSearchInput.vue';
+import FloorCreateDialog from '@/components/floors/FloorCreateDialog.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -12,6 +13,7 @@ import type { Floor } from '@/types/stock';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { LoaderCircle, Plus, Trash2 } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import type { Page } from '@inertiajs/core';
 
 const props = defineProps<{
     // floors: Floor[];
@@ -31,6 +33,29 @@ defineOptions({
         ],
     },
 });
+
+const floorDialogOpen = ref(false);
+
+const handleFloorCreated = (page: Page) => {
+    const flash = page.props.flash as { created_floor?: Floor } | undefined;
+    const createdFloor = flash?.created_floor;
+
+    floorDialogOpen.value = false;
+
+    if (!createdFloor) {
+        return;
+    }
+
+    let targetRow = rows.value.find((r) => !r.floor_id);
+    if (!targetRow) {
+        targetRow = newRow();
+        rows.value.push(targetRow);
+    }
+
+    targetRow.floor_id = String(createdFloor.id);
+    targetRow.floor = createdFloor;
+    onFloorChange(targetRow);
+};
 
 // Cabeçalho da compra. `received_at` vazio = agora (o backend usa now()).
 const form = useForm({
@@ -148,6 +173,10 @@ const submit = () => {
             <div class="space-y-3">
                 <div class="flex items-center justify-between">
                     <h2 class="text-sm font-medium">Itens</h2>
+                    <Button type="button" variant="outline" size="sm" @click="floorDialogOpen = true">
+                            <Plus class="h-4 w-4" />
+                            Novo piso
+                    </Button>
                     <Button type="button" variant="outline" size="sm" @click="addRow">
                         <Plus class="h-4 w-4" />
                         Adicionar piso
@@ -257,4 +286,9 @@ const submit = () => {
             </div>
         </form>
     </div>
+
+    <FloorCreateDialog
+        v-model:open="floorDialogOpen"
+        @created="handleFloorCreated"
+    />
 </template>
