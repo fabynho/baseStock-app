@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatM2, parseDecimal, toDecimalInput } from '@/lib/format';
-import { index as movementsIndex } from '@/routes/movements';
 import { store } from '@/routes/breakages';
+import { index as movementsIndex } from '@/routes/movements';
 import type { Floor } from '@/types/stock';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { LoaderCircle } from '@lucide/vue';
@@ -38,20 +38,40 @@ const form = useForm({
     reason: '',
 });
 
-// físico após a avaria < comprometido → passa a faltar cobertura
-const uncoveredAfter = computed(() => {
-    const floor = selectedFloor.value;
-    if (!floor) return 0;
-    const after = parseDecimal(floor.physical_stock) - parseDecimal(form.quantity_m2);
-    return Math.max(0, parseDecimal(floor.committed_stock) - after);
-});
-
 // Campo auxiliar apenas na UI para converter caixas em m² sem sujar o payload do form.
 const boxes = ref('');
 
 const selectedFloor = computed<Floor | undefined>(() =>
     props.floors.find((f) => String(f.id) === form.floor_id),
 );
+
+// Físico após a avaria < comprometido → passa a faltar cobertura.
+const uncoveredAfter = computed(() => {
+    const floor = selectedFloor.value;
+    const qty = parseDecimal(form.quantity_m2);
+    if (!floor || qty <= 0) return 0;
+
+    const physical = parseDecimal(floor.physical_stock);
+    if (qty > physical) return 0;
+
+    const after = physical - qty;
+    return Math.max(0, parseDecimal(floor.committed_stock) - after);
+});
+
+type QuantityLevel = 'ok' | 'uncovered' | 'blocked';
+
+const quantityLevel = computed<QuantityLevel>(() => {
+    const floor = selectedFloor.value;
+    const qty = parseDecimal(form.quantity_m2);
+
+    if (!floor || qty <= 0) return 'ok';
+    if (qty > parseDecimal(floor.physical_stock)) return 'blocked';
+    if (uncoveredAfter.value > 0) return 'uncovered';
+
+    return 'ok';
+});
+
+const hasBlocked = computed(() => quantityLevel.value === 'blocked');
 
 const onBoxesInput = () => {
     const perBox = parseDecimal(selectedFloor.value?.m2_per_box);
@@ -82,6 +102,8 @@ const onQuantityInput = () => {
 };
 
 const submit = () => {
+    if (hasBlocked.value) return;
+
     form.transform((data) => ({
         ...data,
         floor_id: data.floor_id ? Number(data.floor_id) : null,
@@ -95,7 +117,7 @@ const submit = () => {
     <div class="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
         <Heading
             title="Nova quebra / avaria"
-            description="Registre a baixa de pisos avariados ou quebrados. O desconto ocorre apenas sobre o estoque disponível."
+            description="Registre a baixa de pisos avariados ou quebrados. A validação ocorre sobre o estoque físico."
         />
 
         <form class="max-w-4xl space-y-8" @submit.prevent="submit">
@@ -110,7 +132,7 @@ const submit = () => {
                         @update:model-value="onFloorChange"
                     >
                         <template #meta="{ floor }">
-                            Disp.: {{ formatM2(floor.available_stock) }} m²
+                            disp. {{ formatM2(floor.available_stock) }} · fís. {{ formatM2(floor.physical_stock) }} m²
                         </template>
                     </FloorSearchInput>
 
@@ -147,15 +169,21 @@ const submit = () => {
                         inputmode="decimal"
                         placeholder="0,00"
                         autocomplete="off"
+                        :class="{
+                            'border-red-500': quantityLevel === 'blocked',
+                            'border-amber-500': quantityLevel === 'uncovered',
+                        }"
                         @input="onQuantityInput"
                     />
+                    <p v-if="quantityLevel === 'blocked'" class="text-xs text-red-600 dark:text-red-400">
+                        Maior que o estoque físico: não é possível registrar avaria.
+                    </p>
+                    <p v-else-if="quantityLevel === 'uncovered'" class="text-xs text-amber-600 dark:text-amber-400">
+                        Após a avaria, faltarão {{ formatM2(uncoveredAfter) }} m² para cobrir o comprometido.
+                    </p>
                     <InputError :message="form.errors.quantity_m2" />
                 </div>
             </div>
-
-            <p v-if="uncoveredAfter > 0" class="text-xs text-amber-600 dark:text-amber-400">
-                Após a avaria, faltarão {{ formatM2(uncoveredAfter) }} m² para cobrir o comprometido.
-            </p>
 
             <div class="grid gap-2">
                 <Label for="reason">Motivo da quebra / avaria</Label>
@@ -172,7 +200,7 @@ const submit = () => {
             <InputError :message="(form.errors as Record<string, string | undefined>).stock" />
 
             <div class="flex items-center gap-3">
-                <Button type="submit" :disabled="form.processing">
+                <Button type="submit" :disabled="form.processing || hasBlocked">
                     <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
                     Registrar baixa
                 </Button>
