@@ -55,9 +55,7 @@ class FloorController extends Controller
 
     public function store(StoreFloorRequest $request): RedirectResponse
     {
-        // Floor::create($request->validated());
-
-        // return to_route('floors.index')->with('success', 'Piso cadastrado.');
+        
         $floor = Floor::create($request->validated());
 
         if ($request->boolean('from_modal')) {
@@ -77,7 +75,7 @@ class FloorController extends Controller
             ->with('user:id,name')
             ->when($kind, fn ($q, $k) => $q->whereIn('type', StockMovementType::valuesForKind($k)))
             ->latest('id')
-            ->paginate(15)
+            ->paginate(5)
             ->withQueryString();
 
         return Inertia::render('floors/Show', [

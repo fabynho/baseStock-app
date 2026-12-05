@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Heading from '@/components/Heading.vue';
+import DataPagination from '@/components/DataPagination.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -34,12 +35,41 @@ const kinds = [
     { value: 'commit', label: 'Reservas' },
 ] as const;
 
+const visitMovements = (extra: Record<string, string | number | undefined> = {}) => {
+    router.get(
+        show(props.floor.id).url,
+        {
+            kind: props.filters.kind ?? undefined,
+            ...extra,
+        },
+        {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+            only: ['movements', 'filters'],
+        },
+    );
+};
+
 const setKind = (kind: string | null) => {
     router.get(
         show(props.floor.id).url,
         { kind: kind ?? undefined },
-        { preserveState: true, preserveScroll: true, replace: true, only: ['movements', 'filters'] },
+        {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+            only: ['movements', 'filters'],
+        },
     );
+};
+
+const goToPage = (page: number) => {
+    if (page < 1 || page > props.movements.meta.last_page || page === props.movements.meta.current_page) {
+        return;
+    }
+
+    visitMovements({ page });
 };
 
 </script>
@@ -196,24 +226,8 @@ const setKind = (kind: string | null) => {
                     </TableBody>
                 </Table>
             </div>
+            <DataPagination :meta="movements.meta" @change-page="goToPage" />
 
-            <div v-if="movements.meta.total > 0" class="flex items-center justify-between text-sm text-muted-foreground">
-                <span>Mostrando {{ movements.meta.from }}–{{ movements.meta.to }} de {{ movements.meta.total }}</span>
-
-                <div class="flex items-center gap-2">
-                    <Button v-if="movements.links.prev" variant="outline" size="sm" as-child>
-                        <Link :href="movements.links.prev" preserve-scroll :only="['movements', 'filters']">Anterior</Link>
-                    </Button>
-                    <Button v-else variant="outline" size="sm" disabled>Anterior</Button>
-
-                    <span>Página {{ movements.meta.current_page }} de {{ movements.meta.last_page }}</span>
-
-                    <Button v-if="movements.links.next" variant="outline" size="sm" as-child>
-                        <Link :href="movements.links.next" preserve-scroll :only="['movements', 'filters']">Próxima</Link>
-                    </Button>
-                    <Button v-else variant="outline" size="sm" disabled>Próxima</Button>
-                </div>
-            </div>
         </div>
     </div>
 </template>
