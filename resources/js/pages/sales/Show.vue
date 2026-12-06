@@ -97,7 +97,7 @@ const cancelSale = () => {
                 <Button as-child>
                     <Link :href="create()">Nova venda</Link>
                 </Button>
-                <Button v-if="sale.can_return" variant="outline" as-child>
+                <Button v-if="sale.can_return && returnedTotal < total" variant="outline" as-child>
                     <Link :href="createReturn({ query: { sale: sale.id } })">
                         <Undo2 class="h-4 w-4" />
                         Registrar devolução
