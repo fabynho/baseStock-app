@@ -42,15 +42,7 @@ class StockException extends DomainException
         return new self("O piso {$floor->code} está inativo e não pode ser movimentado.");
     }
 
-    // public static function insufficientStock(Floor $floor, BigDecimal $requested, BigDecimal $available): self
-    // {
-    //     return new self(sprintf(
-    //         'Estoque disponível insuficiente para o piso %s: solicitado %s m², disponível %s m².',
-    //         $floor->code,
-    //         $requested->toScale(4),
-    //         $available->toScale(4),
-    //     ));
-    // }
+  
     public static function insufficientPhysical(Floor $floor, BigDecimal $requested, BigDecimal $physical): self
     {
         return new self(sprintf(

@@ -42,15 +42,20 @@ const delta = computed(() => (form.direction === 'out' ? -quantity.value : quant
 // Prévia de UX apenas: a validação real (com lock) é do StockService.
 const physicalAfter = computed(() => (floor.value ? parseDecimal(floor.value.physical_stock) + delta.value : null));
 
-const warning = computed(() => {
+// Bloqueia: o físico nunca pode ficar negativo (o StockService também recusa).
+const blocked = computed(() => {
     if (!floor.value || physicalAfter.value === null || quantity.value === 0) return null;
 
-    if (physicalAfter.value < 0) {
-        return 'O ajuste deixaria o estoque físico negativo.';
-    }
+    return physicalAfter.value < 0 ? 'O ajuste deixaria o estoque físico negativo.' : null;
+});
+
+// Apenas informa: físico abaixo do comprometido é permitido.
+const warning = computed(() => {
+    if (!floor.value || physicalAfter.value === null || quantity.value === 0) return null;
+    if (physicalAfter.value < 0) return null; // já coberto pelo bloqueio
 
     if (physicalAfter.value < parseDecimal(floor.value.committed_stock)) {
-        return 'O ajuste deixaria o físico menor que o comprometido. Trate as reservas antes.';
+        return 'O ajuste deixará o físico menor que o comprometido. As entregas pendentes só serão liberadas até o físico acabar.';
     }
 
     return null;
@@ -99,7 +104,11 @@ const submit = () => {
                     <p class="text-sm text-muted-foreground">Físico após o ajuste (m²)</p>
                     <p
                         class="text-xl font-semibold tabular-nums"
-                        :class="{ 'text-red-600 dark:text-red-400': warning, 'text-muted-foreground': quantity === 0 }"
+                        :class="{
+                            'text-red-600 dark:text-red-400': blocked,
+                            'text-amber-600 dark:text-amber-400': !blocked && warning,
+                            'text-muted-foreground': quantity === 0,
+                        }"
                     >
                         {{ quantity === 0 ? '—' : formatM2(physicalAfter) }}
                     </p>
@@ -138,7 +147,8 @@ const submit = () => {
                 </div>
             </div>
 
-            <p v-if="warning" class="text-sm text-red-600 dark:text-red-400">{{ warning }}</p>
+            <p v-if="blocked" class="text-sm text-red-600 dark:text-red-400">{{ blocked }}</p>
+            <p v-else-if="warning" class="text-sm text-amber-600 dark:text-amber-400">{{ warning }}</p>
 
             <div class="grid gap-2">
                 <Label for="reason">Motivo do ajuste</Label>
@@ -156,7 +166,7 @@ const submit = () => {
             <InputError :message="error('stock')" />
 
             <div class="flex items-center gap-3">
-                <Button type="submit" :disabled="form.processing || !!warning">
+                <Button type="submit" :disabled="form.processing || !!blocked">
                     <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
                     Registrar ajuste
                 </Button>
