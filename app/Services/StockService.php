@@ -389,6 +389,147 @@ class StockService
             return $sale->load('items.floor');
         });
     }
+
+    /**
+     * Atualiza cabeçalho e reservas de uma venda pendente de forma atômica.
+     *
+     * @param array{
+     *     document_number: string,
+     *     customer_name: string,
+     *     seller_id: int,
+     *     delivery_type: DeliveryType|string,
+     *     sold_at?: \DateTimeInterface|string|null,
+     *     notes?: ?string,
+     * } $data
+     * @param array<int, array{floor_id: int, quantity_m2: string|int|float}> $items
+     */
+    public function updateSale(
+        Sale|int $sale,
+        array $data,
+        array $items,
+        User $user,
+        bool $confirmOverAvailable = false,
+    ): Sale {
+        $type = $data['delivery_type'] instanceof DeliveryType
+            ? $data['delivery_type']
+            : DeliveryType::from($data['delivery_type']);
+
+        $lines = $this->consolidateItems($items);
+
+        return DB::transaction(function () use ($sale, $data, $type, $lines, $user, $confirmOverAvailable) {
+            $locked = $this->lockSale($sale);
+
+            if (! $locked->isPending()) {
+                throw StockException::saleNotPending($locked);
+            }
+            if (! $type->requiresReservation()) {
+                throw StockException::pendingSaleCannotBeImmediate();
+            }
+
+            $oldItems = $locked->items()->orderBy('floor_id')->get();
+            $oldLines = [];
+
+            foreach ($oldItems as $item) {
+                $oldLines[$item->floor_id] = $this->decimal($item->quantity_m2);
+            }
+
+            $floorIds = array_values(array_unique([...array_keys($oldLines), ...array_keys($lines)]));
+            $floors = $this->lockFloors($floorIds);
+            $overAvailable = [];
+
+            // A disponibilidade é calculada excluindo a reserva atual desta venda.
+            foreach ($lines as $floorId => $qty) {
+                $floor = $floors[$floorId];
+
+                if (! $floor->is_active) {
+                    throw StockException::inactiveFloor($floor);
+                }
+
+                $physical = $this->decimal($floor->physical_stock);
+                if ($qty->isGreaterThan($physical)) {
+                    throw StockException::insufficientPhysical($floor, $qty, $physical);
+                }
+
+                $oldQty = $oldLines[$floorId] ?? $this->zero();
+                $otherCommitted = $this->decimal($floor->committed_stock)->minus($oldQty);
+                if ($otherCommitted->isNegative()) {
+                    throw StockException::negativeCommitted($floor);
+                }
+
+                $available = $physical->minus($otherCommitted);
+
+                // Só uma nova reserva que aumenta o comprometimento exige confirmação.
+                if ($qty->isGreaterThan($oldQty) && $qty->isGreaterThan($available)) {
+                    $overAvailable[$floorId] = $available;
+                }
+            }
+
+            if ($overAvailable !== [] && ! $confirmOverAvailable) {
+                throw $this->overAvailableWarning($floors, $lines, $overAvailable);
+            }
+
+            foreach ($floorIds as $floorId) {
+                $oldQty = $oldLines[$floorId] ?? $this->zero();
+                $newQty = $lines[$floorId] ?? $this->zero();
+                $delta = $newQty->minus($oldQty);
+
+                if ($delta->isZero()) {
+                    continue;
+                }
+
+                if ($delta->isPositive()) {
+                    $this->apply(
+                        $floors[$floorId],
+                        StockMovementType::SaleUpdateReservation,
+                        $delta,
+                        physicalDelta: $this->zero(),
+                        committedDelta: $delta,
+                        user: $user,
+                        documentNumber: $data['document_number'],
+                        saleId: $locked->id,
+                        reason: isset($overAvailable[$floorId])
+                            ? $this->overAvailableReason($overAvailable[$floorId], $newQty)
+                            : null,
+                    );
+
+                    continue;
+                }
+
+                $released = $delta->negated();
+
+                $this->apply(
+                    $floors[$floorId],
+                    StockMovementType::SaleUpdateRelease,
+                    $released,
+                    physicalDelta: $this->zero(),
+                    committedDelta: $delta,
+                    user: $user,
+                    documentNumber: $data['document_number'],
+                    saleId: $locked->id,
+                );
+            }
+
+            $locked->fill([
+                'document_number' => $data['document_number'],
+                'customer_name' => $data['customer_name'],
+                'seller_id' => $data['seller_id'],
+                'delivery_type' => $type,
+                'sold_at' => $data['sold_at'] ?? now(),
+                'notes' => $data['notes'] ?? null,
+            ])->save();
+
+            $locked->items()->delete();
+            foreach ($lines as $floorId => $qty) {
+                SaleItem::create([
+                    'sale_id' => $locked->id,
+                    'floor_id' => $floorId,
+                    'quantity_m2' => (string) $qty,
+                ]);
+            }
+
+            return $locked->load('items.floor');
+        });
+    }
     
     /**
      * Cenário 2 / etapa 2: baixa física de venda pendente.

@@ -8,8 +8,10 @@ use App\Exceptions\OverAvailableConfirmationRequired;
 use App\Http\Requests\CancelSaleRequest;
 use App\Http\Requests\DocumentFilterRequest;
 use App\Http\Requests\StoreSaleRequest;
+use App\Http\Requests\UpdateSaleRequest;
 use App\Http\Resources\DelivererResource;
 use App\Http\Resources\FloorResource;
+use App\Http\Resources\SaleItemResource;
 use App\Http\Resources\SaleResource;
 use App\Http\Resources\SellerResource;
 use App\Http\Resources\CustomerReturnResource;
@@ -56,6 +58,25 @@ class SaleController extends Controller
         ]);
     }
 
+    public function edit(Sale $sale): Response
+    {
+        abort_unless($sale->isPending(), 404);
+
+        $sale->load(['seller', 'items.floor']);
+        $saleData = SaleResource::make($sale)->resolve();
+        $saleData['items'] = SaleItemResource::collection($sale->items)->resolve();
+
+        return Inertia::render('sales/Edit', [
+            'sale' => $saleData,
+            'sellers' => SellerResource::collection(Seller::active()->orderBy('name')->get())->resolve(),
+            'deliveryTypes' => array_values(array_filter(
+                DeliveryType::options(),
+                fn (array $type) => $type['value'] !== DeliveryType::Immediate->value,
+            )),
+            'overAvailable' => session('over_available'),
+        ]);
+    }
+
     public function store(StoreSaleRequest $request, StockService $stock): RedirectResponse
     {
         try {
@@ -72,6 +93,25 @@ class SaleController extends Controller
         }
         
         return to_route('sales.show', $sale)->with('success', 'Venda registrada.');
+    }
+
+    public function update(UpdateSaleRequest $request, Sale $sale, StockService $stock): RedirectResponse
+    {
+        try {
+            $sale = $stock->updateSale(
+                $sale,
+                $request->saleData(),
+                $request->items(),
+                $request->user(),
+                $request->confirmsOverAvailable(),
+            );
+        } catch (OverAvailableConfirmationRequired $e) {
+            return back()
+                ->withErrors(['over_available' => $e->getMessage()])
+                ->with('over_available', $e->items);
+        }
+
+        return to_route('sales.show', $sale)->with('success', 'Venda atualizada.');
     }
 
     public function show(Sale $sale): Response

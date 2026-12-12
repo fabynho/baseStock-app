@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatDateTime, formatM2 } from '@/lib/format';
-import { cancel, create, deliver, index } from '@/routes/sales';
+import { cancel, create, deliver, edit, index } from '@/routes/sales';
 import { create as createReturn } from '@/routes/customer-returns';
 import type { CustomerReturn, Deliverer, Sale } from '@/types/stock';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
@@ -93,6 +93,9 @@ const cancelSale = () => {
             <div class="flex items-center gap-2">
                 <Button variant="secondary" as-child>
                     <Link :href="index()">Voltar</Link>
+                </Button>
+                <Button v-if="sale.status.value === 'pending_delivery'" variant="outline" as-child>
+                    <Link :href="edit(sale.id)">Editar venda</Link>
                 </Button>
                 <Button as-child>
                     <Link :href="create()">Nova venda</Link>

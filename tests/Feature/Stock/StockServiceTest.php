@@ -50,6 +50,18 @@ function stockItem(Floor $floor, string $qty): array
     return ['floor_id' => $floor->id, 'quantity_m2' => $qty];
 }
 
+function saleUpdateData(Sale $sale, array $overrides = []): array
+{
+    return array_replace([
+        'document_number' => $sale->document_number,
+        'customer_name' => $sale->customer_name,
+        'seller_id' => $sale->seller_id,
+        'delivery_type' => $sale->delivery_type,
+        'sold_at' => $sale->sold_at,
+        'notes' => $sale->notes,
+    ], $overrides);
+}
+
 /** Resolve o SaleResource com as relações que os controllers sempre carregam. */
 function stockCover(Sale $sale): ?array
 {
@@ -158,6 +170,149 @@ test('venda com vários itens é atômica: um item bloqueado cancela a venda int
     expect(Sale::count())->toBe(0);
     expect(StockMovement::count())->toBe(0);
     expect($ok->refresh()->committed_stock)->toBe('0.0000');
+});
+
+// ---------------------------------------------------------------------
+// Atualização da venda pendente
+// ---------------------------------------------------------------------
+
+test('atualizar itens aplica apenas os deltas de reserva e audita cada piso afetado', function () {
+    $increase = stockFloor('50', '0');
+    $decrease = stockFloor('40', '0');
+    $added = stockFloor('30', '0');
+    $sale = stockSale([stockItem($increase, '10'), stockItem($decrease, '8')]);
+
+    $updated = app(StockService::class)->updateSale(
+        $sale,
+        saleUpdateData($sale, ['document_number' => 'DOC-UPDATED']),
+        [stockItem($increase, '15'), stockItem($decrease, '3'), stockItem($added, '4')],
+        stockUser(),
+    );
+
+    expect($updated->document_number)->toBe('DOC-UPDATED');
+    expect($updated->items->pluck('quantity_m2', 'floor_id')->all())->toBe([
+        $increase->id => '15.0000',
+        $decrease->id => '3.0000',
+        $added->id => '4.0000',
+    ]);
+    expect($increase->refresh()->committed_stock)->toBe('15.0000');
+    expect($decrease->refresh()->committed_stock)->toBe('3.0000');
+    expect($added->refresh()->committed_stock)->toBe('4.0000');
+
+    expect(StockMovement::where('sale_id', $sale->id)->where('type', StockMovementType::SaleUpdateReservation->value)->count())->toBe(2);
+    expect(StockMovement::where('sale_id', $sale->id)->where('type', StockMovementType::SaleUpdateRelease->value)->count())->toBe(1);
+    expect(StockMovementType::valuesForKind('commit'))->toContain(
+        StockMovementType::SaleUpdateReservation->value,
+        StockMovementType::SaleUpdateRelease->value,
+    );
+});
+
+test('atualizar somente o cabeçalho não altera estoque nem exige confirmar uma reserva já existente', function () {
+    $floor = stockFloor('50', '40');
+    $sale = stockSale([stockItem($floor, '20')], confirm: true);
+    $movementCount = StockMovement::where('sale_id', $sale->id)->count();
+
+    $updated = app(StockService::class)->updateSale(
+        $sale,
+        saleUpdateData($sale, ['customer_name' => 'Cliente Atualizado']),
+        [stockItem($floor, '20')],
+        stockUser(),
+    );
+
+    expect($updated->customer_name)->toBe('CLIENTE ATUALIZADO');
+    expect($floor->refresh()->committed_stock)->toBe('60.0000');
+    expect(StockMovement::where('sale_id', $sale->id)->count())->toBe($movementCount);
+});
+
+test('aumentar reserva acima do disponível exige confirmação e não altera dados antes dela', function () {
+    $floor = stockFloor('50', '40');
+    $sale = stockSale([stockItem($floor, '5')]);
+    $movementCount = StockMovement::where('sale_id', $sale->id)->count();
+
+    $warning = null;
+    try {
+        app(StockService::class)->updateSale(
+            $sale,
+            saleUpdateData($sale),
+            [stockItem($floor, '15')],
+            stockUser(),
+        );
+    } catch (OverAvailableConfirmationRequired $e) {
+        $warning = $e;
+    }
+
+    expect($warning)->not->toBeNull();
+    expect($warning->items[0]['requested'])->toBe('15.0000');
+    expect($warning->items[0]['available'])->toBe('10.0000');
+    expect($floor->refresh()->committed_stock)->toBe('45.0000');
+    expect($sale->items()->first()->quantity_m2)->toBe('5.0000');
+    expect(StockMovement::where('sale_id', $sale->id)->count())->toBe($movementCount);
+
+    app(StockService::class)->updateSale(
+        $sale,
+        saleUpdateData($sale),
+        [stockItem($floor, '15')],
+        stockUser(),
+        confirmOverAvailable: true,
+    );
+
+    expect($floor->refresh()->committed_stock)->toBe('55.0000');
+    expect(StockMovement::where('sale_id', $sale->id)
+        ->where('type', StockMovementType::SaleUpdateReservation->value)
+        ->first()->reason)->toContain('Confirmado acima do disponível');
+});
+
+test('atualização acima do físico falha atomicamente mesmo com confirmação', function () {
+    $first = stockFloor('50', '0');
+    $second = stockFloor('50', '0');
+    $sale = stockSale([stockItem($first, '10'), stockItem($second, '10')]);
+    $movementCount = StockMovement::where('sale_id', $sale->id)->count();
+    $second->forceFill(['physical_stock' => '5'])->save();
+
+    expect(fn () => app(StockService::class)->updateSale(
+        $sale,
+        saleUpdateData($sale),
+        [stockItem($first, '15'), stockItem($second, '6')],
+        stockUser(),
+        confirmOverAvailable: true,
+    ))->toThrow(StockException::class, 'físico insuficiente');
+
+    expect($first->refresh()->committed_stock)->toBe('10.0000');
+    expect($second->refresh()->committed_stock)->toBe('10.0000');
+    expect($sale->items()->pluck('quantity_m2', 'floor_id')->all())->toBe([
+        $first->id => '10.0000',
+        $second->id => '10.0000',
+    ]);
+    expect(StockMovement::where('sale_id', $sale->id)->count())->toBe($movementCount);
+});
+
+test('somente vendas pendentes podem ser atualizadas e não podem virar retirada imediata', function () {
+    $floor = stockFloor('50', '0');
+    $service = app(StockService::class);
+    $pending = stockSale([stockItem($floor, '5')]);
+
+    expect(fn () => $service->updateSale(
+        $pending,
+        saleUpdateData($pending, ['delivery_type' => 'immediate']),
+        [stockItem($floor, '5')],
+        stockUser(),
+    ))->toThrow(StockException::class, 'não pode ser alterada para retirada imediata');
+
+    $service->cancelSale($pending, stockUser('admin'), 'Cancelamento para teste');
+    expect(fn () => $service->updateSale(
+        $pending,
+        saleUpdateData($pending),
+        [stockItem($floor, '5')],
+        stockUser(),
+    ))->toThrow(StockException::class, 'não está pendente');
+
+    $delivered = stockSale([stockItem($floor, '5')], type: 'immediate');
+    expect(fn () => $service->updateSale(
+        $delivered,
+        saleUpdateData($delivered, ['delivery_type' => 'customer_pickup']),
+        [stockItem($floor, '5')],
+        stockUser(),
+    ))->toThrow(StockException::class, 'não está pendente');
 });
 
 // ---------------------------------------------------------------------

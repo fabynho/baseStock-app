@@ -84,6 +84,11 @@ class StockException extends DomainException
         return new self("A venda {$sale->document_number} não está pendente de entrega (status atual: {$sale->status->label()}).");
     }
 
+    public static function pendingSaleCannotBeImmediate(): self
+    {
+        return new self('Uma venda pendente não pode ser alterada para retirada imediata. Confirme a entrega para concluir a venda.');
+    }
+
     public static function delivererRequired(): self
     {
         return new self('Informe o entregador para confirmar uma entrega.');

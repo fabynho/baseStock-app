@@ -38,7 +38,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('customer-returns', [CustomerReturnController::class, 'store'])->name('customer-returns.store');
 
     // Vendas e entregas
-    Route::resource('sales', SaleController::class)->only(['index', 'create', 'store', 'show']);
+    Route::resource('sales', SaleController::class)->only(['index', 'create', 'store', 'show', 'edit', 'update']);
     Route::get('deliveres', [DeliveryQueueController::class, 'index'])->name('deliveres.index');
     Route::post('sales/{sale}/deliver', [DeliveryQueueController::class, 'store'])->name('sales.deliver');
 

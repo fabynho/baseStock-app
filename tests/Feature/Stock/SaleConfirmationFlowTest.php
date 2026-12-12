@@ -4,6 +4,7 @@ use App\Models\Floor;
 use App\Models\Sale;
 use App\Models\Seller;
 use App\Models\User;
+use Inertia\Testing\AssertableInertia as Assert;
 
 function stockPayload(Floor $floor, string $qty, array $extra = []): array
 {
@@ -61,4 +62,110 @@ test('venda acima do físico volta com erro de estoque', function () {
         ->assertSessionHasErrors('stock');
 
     expect(Sale::count())->toBe(0);
+});
+
+test('venda pendente pode ser atualizada pela rota resource', function () {
+    $user = User::factory()->create();
+    $floor = stockHttpFloor('50', '0');
+
+    $this->actingAs($user)
+        ->post(route('sales.store'), stockPayload($floor, '10'))
+        ->assertSessionHasNoErrors();
+
+    $sale = Sale::firstOrFail();
+    $payload = array_replace(stockPayload($floor, '15'), ['document_number' => 'DOC-HTTP-UPDATED']);
+
+    $this->actingAs($user)
+        ->put(route('sales.update', $sale), $payload)
+        ->assertRedirect(route('sales.show', $sale))
+        ->assertSessionHasNoErrors();
+
+    expect($sale->refresh()->document_number)->toBe('DOC-HTTP-UPDATED');
+    expect($floor->refresh()->committed_stock)->toBe('15.0000');
+});
+
+test('atualização acima do disponível pede confirmação sem alterar a venda', function () {
+    $user = User::factory()->create();
+    $floor = stockHttpFloor('50', '40');
+
+    $this->actingAs($user)
+        ->post(route('sales.store'), stockPayload($floor, '5'))
+        ->assertSessionHasNoErrors();
+
+    $sale = Sale::firstOrFail();
+    $payload = stockPayload($floor, '15');
+
+    $this->actingAs($user)
+        ->from(route('sales.show', $sale))
+        ->put(route('sales.update', $sale), $payload)
+        ->assertSessionHasErrors('over_available')
+        ->assertSessionHas('over_available');
+
+    expect($sale->refresh()->items()->first()->quantity_m2)->toBe('5.0000');
+    expect($floor->refresh()->committed_stock)->toBe('45.0000');
+
+    $this->actingAs($user)
+        ->put(route('sales.update', $sale), $payload + ['confirm_over_available' => true])
+        ->assertRedirect(route('sales.show', $sale))
+        ->assertSessionHasNoErrors();
+
+    expect($sale->refresh()->items()->first()->quantity_m2)->toBe('15.0000');
+    expect($floor->refresh()->committed_stock)->toBe('55.0000');
+});
+
+test('atualização não permite converter uma venda pendente em retirada imediata', function () {
+    $user = User::factory()->create();
+    $floor = stockHttpFloor('50', '0');
+
+    $this->actingAs($user)
+        ->post(route('sales.store'), stockPayload($floor, '10'))
+        ->assertSessionHasNoErrors();
+
+    $sale = Sale::firstOrFail();
+    $payload = array_replace(stockPayload($floor, '10'), ['delivery_type' => 'immediate']);
+
+    $this->actingAs($user)
+        ->from(route('sales.show', $sale))
+        ->put(route('sales.update', $sale), $payload)
+        ->assertSessionHasErrors('delivery_type');
+
+    expect($sale->refresh()->status->value)->toBe('pending_delivery');
+    expect($floor->refresh()->committed_stock)->toBe('10.0000');
+});
+
+test('página de edição carrega venda, pisos completos e somente tipos reservados', function () {
+    $user = User::factory()->create();
+    $floor = stockHttpFloor('50', '0');
+
+    $this->actingAs($user)
+        ->post(route('sales.store'), stockPayload($floor, '10'))
+        ->assertSessionHasNoErrors();
+
+    $sale = Sale::firstOrFail();
+
+    $this->actingAs($user)
+        ->get(route('sales.edit', $sale))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('sales/Edit')
+            ->where('sale.id', $sale->id)
+            ->where('sale.items.0.floor.available_stock', '40.0000')
+            ->has('deliveryTypes', 2),
+        );
+});
+
+test('venda entregue não pode abrir a página de edição', function () {
+    $user = User::factory()->create();
+    $floor = stockHttpFloor('50', '0');
+    $payload = array_replace(stockPayload($floor, '10'), ['delivery_type' => 'immediate']);
+
+    $this->actingAs($user)
+        ->post(route('sales.store'), $payload)
+        ->assertSessionHasNoErrors();
+
+    $sale = Sale::firstOrFail();
+
+    $this->actingAs($user)
+        ->get(route('sales.edit', $sale))
+        ->assertNotFound();
 });
