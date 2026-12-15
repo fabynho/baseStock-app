@@ -73,6 +73,24 @@ watch(filters, () => {
         visitSales(getFilterParams({ page: 1 }));
     }, 300);
 });
+
+function openSale(event: MouseEvent, sale: Sale) {
+    // Clique no próprio link: deixa o <Link> cuidar
+    if ((event.target as HTMLElement).closest('a')) return;
+
+    // Usuário selecionando texto (ex.: copiar a referência): não navega
+    if (window.getSelection()?.toString()) return;
+
+    const url = show(sale.id).url;
+
+    // Ctrl/Cmd + clique abre em nova aba
+    if (event.ctrlKey || event.metaKey) {
+        window.open(url, '_blank');
+        return;
+    }
+
+    router.visit(url);
+}
 </script>
 
 <template>
@@ -138,7 +156,13 @@ watch(filters, () => {
                         <TableCell colspan="6" class="h-24 text-center text-muted-foreground">Nenhuma venda encontrada.</TableCell>
                     </TableRow>
 
-                    <TableRow v-for="sale in sales.data" :key="sale.id" :class="{ 'text-muted-foreground': sale.status.value === 'canceled' }">
+                    <TableRow 
+                        v-for="sale in sales.data" 
+                        :key="sale.id"
+                        class="cursor-pointer" 
+                        :class="{ 'text-muted-foreground': sale.status.value === 'canceled' }"
+                        @click="openSale($event, sale)"
+                    >
                         <TableCell class="font-medium">
                             <Link :href="show(sale.id)" class="underline-offset-4 hover:underline">{{ sale.document_number }}</Link>
                         </TableCell>

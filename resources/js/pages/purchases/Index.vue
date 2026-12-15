@@ -68,6 +68,24 @@ watch(filters, () => {
         visitPurchase(getFilterParams({ page: 1 }));
     }, 300);
 });
+
+function openPurchase(event: MouseEvent, purchase: Purchase) {
+    // Clique no próprio link: deixa o <Link> cuidar
+    if ((event.target as HTMLElement).closest('a')) return;
+
+    // Usuário selecionando texto (ex.: copiar a referência): não navega
+    if (window.getSelection()?.toString()) return;
+
+    const url = show(purchase.id).url;
+
+    // Ctrl/Cmd + clique abre em nova aba
+    if (event.ctrlKey || event.metaKey) {
+        window.open(url, '_blank');
+        return;
+    }
+
+    router.visit(url);
+}
 </script>
 
 <template>
@@ -119,7 +137,12 @@ watch(filters, () => {
                         <TableCell colspan="5" class="h-24 text-center text-muted-foreground">Nenhuma compra encontrada.</TableCell>
                     </TableRow>
 
-                    <TableRow v-for="purchase in purchases.data" :key="purchase.id">
+                    <TableRow 
+                        v-for="purchase in purchases.data" 
+                        :key="purchase.id"
+                        class="cursor-pointer"
+                        @click="openPurchase($event, purchase)"
+                    >
                         <TableCell class="font-medium">
                             <Link :href="show(purchase.id)" class="underline-offset-4 hover:underline">{{ purchase.document_number }}</Link>
                         </TableCell>
