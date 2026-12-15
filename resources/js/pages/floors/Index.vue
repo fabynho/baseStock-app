@@ -6,10 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatM2 } from '@/lib/format';
-import { create, edit, index, show } from '@/routes/floors';
+import { create, index, show } from '@/routes/floors';
 import type { Floor, Paginated } from '@/types/stock';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Pencil, Plus, Search } from '@lucide/vue';
+import { Plus, Search } from '@lucide/vue';
 import { ref, watch } from 'vue';
 
 const props = defineProps<{
@@ -62,6 +62,25 @@ watch(search, (value) => {
         visitFloors(getFilterParams({ page: 1 }));
     }, 300);
 });
+
+function openFloor(event: MouseEvent, floor: Floor) {
+    // Clique no próprio link: deixa o <Link> cuidar
+    if ((event.target as HTMLElement).closest('a')) return;
+
+    // Usuário selecionando texto (ex.: copiar a referência): não navega
+    if (window.getSelection()?.toString()) return;
+
+    const url = show(floor.id).url;
+
+    // Ctrl/Cmd + clique abre em nova aba
+    if (event.ctrlKey || event.metaKey) {
+        window.open(url, '_blank');
+        return;
+    }
+
+    router.visit(url);
+}
+
 </script>
 
 <template>
@@ -95,16 +114,21 @@ watch(search, (value) => {
                         <TableHead class="text-right">Comprometido (m²)</TableHead>
                         <TableHead class="text-right">Disponível (m²)</TableHead>
                         <TableHead class="w-28">Status</TableHead>
-                        <TableHead class="w-20 text-right">Ações</TableHead>
                     </TableRow>
                 </TableHeader>
 
                 <TableBody>
                     <TableRow v-if="floors.data.length === 0">
-                        <TableCell colspan="8" class="h-24 text-center text-muted-foreground">Nenhum piso encontrado.</TableCell>
+                        <TableCell colspan="7" class="h-24 text-center text-muted-foreground">Nenhum piso encontrado.</TableCell>
                     </TableRow>
 
-                    <TableRow v-for="floor in floors.data" :key="floor.id" :class="{ 'text-muted-foreground': !floor.is_active }">
+                    <TableRow 
+                        v-for="floor in floors.data"
+                        :key="floor.id"
+                        class="cursor-pointer"
+                        :class="{ 'text-muted-foreground': !floor.is_active }"
+                        @click="openFloor($event, floor)"
+                    >
                         <TableCell class="font-medium">
                             <Link :href="show(floor.id)" class="underline-offset-4 hover:underline">{{ floor.code }}</Link>
                         </TableCell>
@@ -120,14 +144,6 @@ watch(search, (value) => {
                                 falta cobrir {{ formatM2(floor.uncovered_stock) }}
                             </span>
                         </TableCell>
-                        <!-- <TableCell class="text-right tabular-nums">{{ formatM2(floor.committed_stock) }}</TableCell> -->
-                        <!-- <TableCell
-                            class="text-right font-medium tabular-nums"
-                            :class="{ 'text-red-600 dark:text-red-400': floor.below_minimum }"
-                            :title="floor.below_minimum ? 'Abaixo do estoque mínimo' : undefined"
-                        >
-                            {{ formatM2(floor.available_stock) }}
-                        </TableCell> -->
                         <TableCell
                             class="text-right font-medium tabular-nums"
                             :class="{ 'text-red-600 dark:text-red-400': floor.below_minimum || Number(floor.available_stock) < 0 }"
@@ -140,13 +156,7 @@ watch(search, (value) => {
                                 {{ floor.is_active ? 'Ativo' : 'Inativo' }}
                             </Badge>
                         </TableCell>
-                        <TableCell class="text-right">
-                            <Button variant="ghost" size="icon" as-child :aria-label="`Editar ${floor.code}`">
-                                <Link :href="edit(floor.id)">
-                                    <Pencil class="h-4 w-4" />
-                                </Link>
-                            </Button>
-                        </TableCell>
+                
                     </TableRow>
                 </TableBody>
             </Table>
