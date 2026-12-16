@@ -12,8 +12,10 @@ const effectOf = (m: StockMovement): Effect => {
         case 'breakage_out':
             return 'out';
         case 'sale_reservation':
+        case 'sale_update_reservation':
             return 'commit';
         case 'sale_cancel_release':
+        case 'sale_update_release':
             return 'release';
         default:
             return 'adjust';
