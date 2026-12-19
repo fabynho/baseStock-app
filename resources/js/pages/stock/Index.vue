@@ -296,9 +296,6 @@ onBeforeUnmount(() => {
                             </span>
                         </TableCell>
 
-                        <!-- <TableCell class="text-right tabular-nums text-muted-foreground">
-                            {{ formatM2(floor.committed_stock) }} m²
-                        </TableCell> -->
 
                         <TableCell
                             class="text-right font-semibold tabular-nums"

@@ -9,8 +9,8 @@ import { formatDate, formatDateTime } from '@/lib/format';
 import { create, index, show } from '@/routes/purchases';
 import type { Paginated, Purchase } from '@/types/stock';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Plus, Search } from '@lucide/vue';
-import { reactive, watch } from 'vue';
+import { Plus, Search, X } from '@lucide/vue';
+import { computed, reactive, watch } from 'vue';
 
 const props = defineProps<{
     purchases: Paginated<Purchase>;
@@ -32,6 +32,10 @@ const filters = reactive({
     search: props.filters.search ?? '',
     date_from: props.filters.date_from ?? '',
     date_to: props.filters.date_to ?? '',
+});
+
+const hasFilters = computed(() => {
+    return filters.search || filters.date_from || filters.date_to;
 });
 
 function getFilterParams(extra: Record<string, string | number | undefined> = {}) {
@@ -86,6 +90,13 @@ function openPurchase(event: MouseEvent, purchase: Purchase) {
 
     router.visit(url);
 }
+
+const clearFilters = () => {
+    filters.search = '';
+    filters.date_from = '';
+    filters.date_to = '';
+};
+
 </script>
 
 <template>
@@ -118,6 +129,10 @@ function openPurchase(event: MouseEvent, purchase: Purchase) {
                 <Label for="date_to" class="text-xs text-muted-foreground">Entrada até</Label>
                 <Input id="date_to" v-model="filters.date_to" type="date" />
             </div>
+            <Button v-if="hasFilters" variant="ghost" @click="clearFilters">
+                <X class="h-4 w-4" />
+                Limpar filtros
+            </Button>
         </div>
 
         <div class="rounded-xl border">

@@ -41,6 +41,7 @@ const emit = defineEmits<{
                         variant="outline"
                         size="sm"
                         :disabled="meta.current_page <= 1"
+                        class="cursor-pointer"
                         @click="emit('changePage', meta.current_page - 1)"
                     >
                         <ChevronLeft class="h-4 w-4" />
@@ -51,9 +52,14 @@ const emit = defineEmits<{
                 <template v-for="(item, idx) in items" :key="idx">
                     <PaginationItem v-if="item.type === 'page'" :value="item.value" as-child>
                         <Button
-                            variant="outline"
+                            :variant="item.value === meta.current_page ? 'default' : 'outline'"
                             size="icon-sm"
-                            :class="{ 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground': item.value === meta.current_page }"
+                            class="cursor-pointer"
+                            :class="
+                                item.value === meta.current_page
+                                    ? 'bg-primary text-primary-foreground border-primary hover:bg-primary/90 hover:text-primary-foreground dark:bg-white dark:text-black dark:border-white dark:hover:bg-white/90 dark:hover:text-black'
+                                    : ''
+                            "
                             @click="emit('changePage', item.value)"
                         >
                             {{ item.value }}
@@ -67,6 +73,7 @@ const emit = defineEmits<{
                     <Button
                         variant="outline"
                         size="sm"
+                        class="cursor-pointer"
                         :disabled="meta.current_page >= meta.last_page"
                         @click="emit('changePage', meta.current_page + 1)"
                     >
