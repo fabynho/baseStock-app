@@ -15,15 +15,39 @@ defineProps<Props>();
 <template>
     <svg
         xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 40 42"
+        viewBox="0 0 40 40"
         :class="className"
         v-bind="$attrs"
     >
-        <path
-            fill="currentColor"
-            fill-rule="evenodd"
-            clip-rule="evenodd"
-            d="M17.2 5.633 8.6.855 0 5.633v26.51l16.2 9 16.2-9v-8.442l7.6-4.223V9.856l-8.6-4.777-8.6 4.777V18.3l-5.6 3.111V5.633ZM38 18.301l-5.6 3.11v-6.157l5.6-3.11V18.3Zm-1.06-7.856-5.54 3.078-5.54-3.079 5.54-3.078 5.54 3.079ZM24.8 18.3v-6.157l5.6 3.111v6.158L24.8 18.3Zm-1 1.732 5.54 3.078-13.14 7.302-5.54-3.078 13.14-7.3v-.002Zm-16.2 7.89 7.6 4.222V38.3L2 30.966V7.92l5.6 3.111v16.892ZM8.6 9.3 3.06 6.222 8.6 3.143l5.54 3.08L8.6 9.3Zm21.8 15.51-13.2 7.334V38.3l13.2-7.334v-6.156ZM9.6 11.034l5.6-3.11v14.6l-5.6 3.11v-14.6Z"
-        />
+        <!-- Grupo principal com preenchimento padrão (pode ser controlado por Tailwind text-blue-600, etc.) -->
+        <g fill="currentColor">
+            <!-- Camada Superior: Placas de Piso Isométricas (Paginação/Cerâmica) -->
+            <!-- Placa Superior Esquerda -->
+            <path d="M 20,4.5 L 11,9.7 L 20,14.9 L 29,9.7 Z" opacity="0.95" />
+            
+            <!-- Placa Direita (Estoque / Pilha) -->
+            <path d="M 20.5,16 L 29.5,10.8 L 29.5,14 L 20.5,19.2 Z" opacity="0.85" />
+            <path d="M 20.5,19.2 L 29.5,14 L 33,16 L 24,21.2 Z" opacity="0.9" />
+            
+            <!-- Placa Esquerda (Estoque / Pilha) -->
+            <path d="M 19.5,16 L 10.5,10.8 L 10.5,14 L 19.5,19.2 Z" opacity="0.75" />
+            <path d="M 19.5,19.2 L 10.5,14 L 7,16 L 16,21.2 Z" opacity="0.8" />
+
+            <!-- Camada Intermediária / Segundo Nível de Piso -->
+            <path d="M 20,16.5 L 8.5,9.8 L 4,12.4 L 15.5,19.1 Z" opacity="0.6" />
+            <path d="M 20,16.5 L 31.5,9.8 L 36,12.4 L 24.5,19.1 Z" opacity="0.65" />
+
+            <!-- Camada de Base / Servidor / Armazenamento (Local On-Premise) -->
+            <!-- Base Isométrica Estilo Servidor Rack com divisões de estoque -->
+            <path d="M 20,23.5 L 5,14.8 L 5,23.5 L 20,32.2 Z" opacity="0.85" />
+            <path d="M 20,23.5 L 35,14.8 L 35,23.5 L 20,32.2 Z" opacity="0.7" />
+            
+            <!-- Suportes / Base de Fixação de Dados / Rede Local -->
+            <path d="M 5,25.5 L 20,34.2 L 35,25.5 L 35,28.5 L 20,37.2 L 5,28.5 Z" />
+            
+            <!-- Linhas/Conexões de Servidor / Slots de Estoque -->
+            <path d="M 9,21 L 16,25 L 16,26 L 9,22 Z" opacity="0.5" fill="#FFF" />
+            <path d="M 31,21 L 24,25 L 24,26 L 31,22 Z" opacity="0.5" fill="#FFF" />
+        </g>
     </svg>
 </template>
