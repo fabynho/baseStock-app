@@ -49,8 +49,13 @@ class Floor extends Model
 
     public function isBelowMinimum(): bool
     {
-        return $this->min_stock_alert !== null
-            && BigDecimal::of($this->available_stock)->isLessThan($this->min_stock_alert);
+        $available = BigDecimal::of($this->available_stock);
+
+        if ($this->min_stock_alert === null) {
+            return $available->isNegativeOrZero();
+        }
+
+        return $available->isLessThan($this->min_stock_alert);
     }
 
     // ---- Relacionamentos ----
@@ -98,11 +103,16 @@ class Floor extends Model
         return $query;
     }
 
-    /** Disponível abaixo do estoque mínimo configurado. */
+    /** Disponível abaixo do mínimo ou, sem mínimo configurado, zerado/negativo. */
     public function scopeBelowMinimum(Builder $query): Builder
     {
-        return $query->whereNotNull('min_stock_alert')
-            ->whereRaw('(physical_stock - committed_stock) < min_stock_alert');
+        return $query->where(fn (Builder $q) => $q
+            ->where(fn (Builder $configured) => $configured
+                ->whereNotNull('min_stock_alert')
+                ->whereRaw('(physical_stock - committed_stock) < min_stock_alert'))
+            ->orWhere(fn (Builder $unconfigured) => $unconfigured
+                ->whereNull('min_stock_alert')
+                ->whereRaw('(physical_stock - committed_stock) <= 0')));
     }
 
     protected function reference(): Attribute
