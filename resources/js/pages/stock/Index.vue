@@ -1,33 +1,15 @@
 <script setup lang="ts">
 import Heading from '@/components/Heading.vue';
+import DataPagination from '@/components/DataPagination.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatM2 } from '@/lib/format';
 import { index } from '@/routes/stock';
-import type { Floor } from '@/types/stock';
-import { Head, Link, router } from '@inertiajs/vue3';
+import type { Floor, Paginated } from '@/types/stock';
+import { Head, router } from '@inertiajs/vue3';
 import { AlertTriangle, Boxes, PackageCheck, RotateCcw, Search, Truck } from '@lucide/vue';
-import { onBeforeUnmount, ref, watch } from 'vue';
-
-interface PaginationLink {
-    url: string | null;
-    label: string;
-    active: boolean;
-}
-
-interface PaginatedFloors {
-    data: Floor[];
-    links?: PaginationLink[];
-    meta?: {
-        current_page: number;
-        last_page: number;
-        from: number | null;
-        to: number | null;
-        total: number;
-        links: PaginationLink[];
-    };
-}
+import { ref, watch } from 'vue';
 
 interface Filters {
     search: string | null;
@@ -41,7 +23,7 @@ interface Stats {
 }
 
 const props = defineProps<{
-    floors: PaginatedFloors;
+    floors: Paginated<Floor>;
     filters: Filters;
     stats: Stats;
 }>();
@@ -63,7 +45,7 @@ const includeInactive = ref(Boolean(props.filters.include_inactive));
 
 let searchTimeout: ReturnType<typeof setTimeout> | null = null;
 
-const visitWithFilters = (overrides: Partial<Filters> = {}) => {
+const visitWithFilters = (overrides: Partial<Filters> = {}, page?: number) => {
     const nextSearch = (overrides.search !== undefined ? overrides.search : search.value)?.trim() ?? '';
     const nextBelowMin = overrides.below_minimum !== undefined ? overrides.below_minimum : belowMinimum.value;
     const nextInactive = overrides.include_inactive !== undefined ? overrides.include_inactive : includeInactive.value;
@@ -72,8 +54,9 @@ const visitWithFilters = (overrides: Partial<Filters> = {}) => {
         index().url,
         {
             search: nextSearch || undefined,
-            below_minimum: nextBelowMin || undefined,
-            include_inactive: nextInactive || undefined,
+            below_minimum: nextBelowMin ? 1 : undefined,
+            include_inactive: nextInactive ? 1 : undefined,
+            page,
         },
         {
             preserveState: true,
@@ -116,20 +99,15 @@ const hasActiveFilters = () =>
     Boolean(search.value.trim()) || belowMinimum.value || includeInactive.value;
 
 const floorItems = () => props.floors.data ?? [];
-const paginationLinks = () => props.floors.meta?.links ?? props.floors.links ?? [];
 
-const cleanLabel = (label: string) =>
-    label
-        .replace(/&laquo;/g, '«')
-        .replace(/&raquo;/g, '»')
-        .replace(/<[^>]*>/g, '')
-        .trim();
-
-onBeforeUnmount(() => {
-    if (searchTimeout) {
-        clearTimeout(searchTimeout);
+const goToPage = (page: number) => {
+    if (page < 1 || page > props.floors.meta.last_page || page === props.floors.meta.current_page) {
+        return;
     }
-});
+
+    visitWithFilters({}, page);
+};
+
 </script>
 
 <template>
@@ -345,36 +323,6 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Paginação -->
-        <div
-            v-if="paginationLinks().length > 3"
-            class="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground"
-        >
-            <span v-if="props.floors.meta?.total !== undefined" class="tabular-nums">
-                Exibindo {{ props.floors.meta.from ?? 0 }} a {{ props.floors.meta.to ?? 0 }} de {{ props.floors.meta.total }}
-            </span>
-
-            <div class="flex flex-wrap items-center gap-1">
-                <template v-for="(link, idx) in paginationLinks()" :key="idx">
-                    <Button
-                        v-if="link.url"
-                        :variant="link.active ? 'default' : 'outline'"
-                        size="sm"
-                        as-child
-                    >
-                        <Link :href="link.url" preserve-state preserve-scroll>
-                            {{ cleanLabel(link.label) }}
-                        </Link>
-                    </Button>
-                    <Button
-                        v-else
-                        variant="outline"
-                        size="sm"
-                        disabled
-                    >
-                        {{ cleanLabel(link.label) }}
-                    </Button>
-                </template>
-            </div>
-        </div>
+        <DataPagination :meta="floors.meta" @change-page="goToPage" />
     </div>
 </template>
