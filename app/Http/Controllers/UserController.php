@@ -28,8 +28,13 @@ class UserController extends Controller
 
     public function store(StoreUserRequest $request): RedirectResponse
     {
-        // O cast `hashed` do User aplica o hash da senha.
-        User::create($request->validated());
+
+        $data = [
+            ...$request->validated(),
+            'email_verified_at' => now(),
+        ];
+
+        User::create($data);
 
         return to_route('users.index')->with('success', 'Usuário criado.');
     }
