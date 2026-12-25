@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
+import { Link, usePage, usePoll } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import {
     ArrowDownToLine,
     BookOpen,
-    FolderGit2,
     Layers,
     LayoutGrid,
     PackageX,
     ShoppingBag,
     SlidersHorizontal,
     Truck,
+    PackageCheck,
     UserCheck,
     Boxes,
     Undo2,
@@ -31,10 +31,12 @@ import {
 import { dashboard } from '@/routes';
 import type { NavItem } from '@/types';
 
+usePoll(6000, { only: ['pendingDeliveries' ] });
 const page = usePage();
 const isAdmin = computed(() => page.props.auth.user?.role === 'admin');
 
 const mainNavItems = computed<NavItem[]>(() => {
+    const pending = page.props.pendingDeliveries;
     const items: NavItem[] = [
         {
             title: 'Dashboard',
@@ -74,7 +76,8 @@ const mainNavItems = computed<NavItem[]>(() => {
         {
             title: 'Fila de entregas',
             href: '/deliveres',
-            icon: Truck,
+            icon: PackageCheck,
+            badge: pending > 10 ? '10+' : pending || undefined,
         },
         {
             title: 'Posição de Estoque',

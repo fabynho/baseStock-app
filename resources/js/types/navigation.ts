@@ -9,6 +9,7 @@ export type BreadcrumbItem = {
 export type NavItem = {
     title: string;
     href: NonNullable<InertiaLinkProps['href']>;
+    badge?: string | number;
     icon?: LucideIcon;
     isActive?: boolean;
 };
