@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Heading from '@/components/Heading.vue';
+import DataPagination from '@/components/DataPagination.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -8,7 +9,7 @@ import type { ManagedUser, Paginated } from '@/types/stock';
 import { Head, Link } from '@inertiajs/vue3';
 import { Pencil, Plus } from '@lucide/vue';
 
-defineProps<{
+const props = defineProps<{
     users: Paginated<ManagedUser>;
 }>();
 
@@ -22,6 +23,18 @@ defineOptions({
         ],
     },
 });
+
+function goToPage(page: number) {
+    if (page < 1 || page > props.users.meta.last_page || page === props.users.meta.current_page) {
+        return;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    params.set('page', String(page));
+
+    const url = `${index().url}?${params.toString()}`;
+    window.location.href = url;
+}
 </script>
 
 <template>
@@ -84,22 +97,9 @@ defineOptions({
             </Table>
         </div>
 
-        <div v-if="users.meta.total > 0" class="flex items-center justify-between text-sm text-muted-foreground">
-            <span>Mostrando {{ users.meta.from }}–{{ users.meta.to }} de {{ users.meta.total }}</span>
-
-            <div class="flex items-center gap-2">
-                <Button v-if="users.links.prev" variant="outline" size="sm" as-child>
-                    <Link :href="users.links.prev" preserve-scroll>Anterior</Link>
-                </Button>
-                <Button v-else variant="outline" size="sm" disabled>Anterior</Button>
-
-                <span>Página {{ users.meta.current_page }} de {{ users.meta.last_page }}</span>
-
-                <Button v-if="users.links.next" variant="outline" size="sm" as-child>
-                    <Link :href="users.links.next" preserve-scroll>Próxima</Link>
-                </Button>
-                <Button v-else variant="outline" size="sm" disabled>Próxima</Button>
-            </div>
-        </div>
+        <DataPagination
+            :meta="users.meta"
+            @change-page="goToPage"
+        />
     </div>
 </template>

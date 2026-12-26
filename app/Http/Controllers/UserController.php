@@ -17,13 +17,13 @@ class UserController extends Controller
     public function index(): Response
     {
         return Inertia::render('users/Index', [
-            'users' => UserResource::collection(User::orderBy('name')->paginate(25)),
+            'users' => UserResource::collection(User::orderBy('name')->paginate(10)),
         ]);
     }
 
     public function create(): Response
     {
-        return Inertia::render('users/Form', ['roles' => UserRole::options()]);
+        return Inertia::render('users/Create', ['roles' => UserRole::options()]);
     }
 
     public function store(StoreUserRequest $request): RedirectResponse
@@ -41,7 +41,7 @@ class UserController extends Controller
 
     public function edit(User $user): Response
     {
-        return Inertia::render('users/Form', [
+        return Inertia::render('users/Edit', [
             'user' => UserResource::make($user)->resolve(),
             'roles' => UserRole::options(),
         ]);
